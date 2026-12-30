@@ -3,8 +3,8 @@ WORKDIR /app
 RUN apt-get update \
   && apt-get install -y --no-install-recommends curl unzip ca-certificates \
   && rm -rf /var/lib/apt/lists/*
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY package.json ./
+RUN npm install
 COPY . .
 RUN npm run build
 ENV HOST=0.0.0.0
