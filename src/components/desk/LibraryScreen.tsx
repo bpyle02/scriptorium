@@ -18,7 +18,7 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
 
   async function install(item: CatalogItem) {
     setBusy(item.id);
-    setStatus((current) => ({ ...current, [item.id]: "Downloading\u2026" }));
+    setStatus((current) => ({ ...current, [item.id]: "Downloading…" }));
     try {
       await installResource(item.id);
       setStatus((current) => ({ ...current, [item.id]: "" }));
@@ -46,7 +46,7 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
           <p className="kicker">On this device</p>
           <h1 className="font-serif text-4xl text-balance">{variant === "page" ? "Build your library" : "Library"}</h1>
           <p className="mt-3 max-w-prose text-muted">
-            Scriptorium keeps Scripture, study tools, and your notes in this browser\u2019s durable storage, not a temporary session. Download what you want to work with. Nothing here is sent to an account.
+            Scriptorium keeps Scripture, study tools, and your notes in this browser’s durable storage, not a temporary session. Download what you want to work with. Nothing here is sent to an account.
           </p>
           {variant === "page" ? (
             <div className="mt-5 flex flex-wrap gap-2">
@@ -71,7 +71,7 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
                 <li key={item.id} className="rounded-lg border border-border bg-surface p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="kicker">{kindLabel(item.kind)} \u00b7 {item.sizeLabel}{item.recommended ? " \u00b7 Recommended" : ""}</p>
+                      <p className="kicker">{kindLabel(item.kind)} · {item.sizeLabel}{item.recommended ? " · Recommended" : ""}</p>
                       <h2 className="font-serif text-xl">{item.title}</h2>
                       <p className="mt-1 text-sm text-muted">{item.blurb}</p>
                       <p className="mt-2 text-xs text-muted">{item.license}. {item.source}.</p>
@@ -85,7 +85,7 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
                     ) : (
                       <button type="button" className="btn-primary shrink-0" disabled={busy !== null} onClick={() => void install(item)}>
                         <Download className="size-4" />
-                        {busy === item.id ? "\u2026" : "Download"}
+                        {busy === item.id ? "…" : "Download"}
                       </button>
                     )}
                   </div>

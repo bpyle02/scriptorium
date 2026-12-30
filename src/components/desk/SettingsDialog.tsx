@@ -116,7 +116,7 @@ export function SettingsDialog() {
               Scriptorium is a local-first study desk: Scripture, a second pane for commentaries and language tools, and a notes pane for sermons, commentaries, and quick notes. It is a responsive web app, so the same desk fits a phone, tablet, laptop, or television. Install it to your home screen from the browser. A Docker setup is included for running the web app on your own machine.
             </p>
             <p className="mt-2">
-              King James Version, American Standard Version, and World English Bible texts are public domain, packaged from the thiagobodruk/bible collection. Cross-references are from OpenBible.info (CC BY), largely drawn from the public-domain Treasury of Scripture Knowledge. Study notes, dictionary articles, homilies, and interlinear glosses were written for Scriptorium. Strong\u2019s numbers follow the public-domain concordance.
+              King James Version, American Standard Version, and World English Bible texts are public domain, packaged from the thiagobodruk/bible collection. Cross-references are from OpenBible.info (CC BY), largely drawn from the public-domain Treasury of Scripture Knowledge. Study notes, dictionary articles, homilies, and interlinear glosses were written for Scriptorium. Strong’s numbers follow the public-domain concordance.
             </p>
           </section>
         </Dialog.Content>
