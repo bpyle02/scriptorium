@@ -1,6 +1,6 @@
 /**
  * Recreate brand images from text parts when a fresh clone does not have them.
- * Existing files are left untouched.
+ * Existing files are left untouched. A missing or short part skips that image.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -19,8 +19,21 @@ const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 for (const [rel, parts] of Object.entries(manifest)) {
   const dest = join(root, rel);
   if (existsSync(dest)) continue;
-  const b64 = parts.map((name) => readFileSync(join(root, "scripts/brand-parts", name), "utf8").replace(/\s+/g, "")).join("");
+  const chunks = [];
+  let missing = false;
+  for (const name of parts) {
+    const partPath = join(root, "scripts/brand-parts", name);
+    if (!existsSync(partPath)) {
+      missing = true;
+      break;
+    }
+    chunks.push(readFileSync(partPath, "utf8").replace(/\s+/g, ""));
+  }
+  if (missing) {
+    console.log("skip incomplete brand image", rel);
+    continue;
+  }
   mkdirSync(dirname(dest), { recursive: true });
-  writeFileSync(dest, Buffer.from(b64, "base64"));
+  writeFileSync(dest, Buffer.from(chunks.join(""), "base64"));
   console.log("restored", rel);
 }
