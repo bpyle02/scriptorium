@@ -18,7 +18,7 @@ const aliasSource = BOOKS.flatMap((book) => book.aliases)
   .join("|");
 
 const REF_RE = new RegExp(
-  `\\b(${aliasSource})\\.?\\s+(\\d{1,3})(?:\\s*[:.]\\s*(\\d{1,3})(?:\\s*[-\u2013\u2014]\\s*(\\d{1,3}))?)?`,
+  `\\b(${aliasSource})\\.?\\s+(\\d{1,3})(?:\\s*[:.]\\s*(\\d{1,3})(?:\\s*[–—]\\s*(\\d{1,3}))?)?`,
   "gi",
 );
 
@@ -76,7 +76,7 @@ export function formatRef(ref: ScriptureRef, style: "long" | "short" = "long"): 
   const name = style === "short" ? (book?.short ?? ref.bookId) : (book?.name ?? ref.bookId);
   if (!ref.verse) return `${name} ${ref.chapter}`;
   if (ref.verseEnd && ref.verseEnd !== ref.verse) {
-    return `${name} ${ref.chapter}:${ref.verse}\u2013${ref.verseEnd}`;
+    return `${name} ${ref.chapter}:${ref.verse}–${ref.verseEnd}`;
   }
   return `${name} ${ref.chapter}:${ref.verse}`;
 }

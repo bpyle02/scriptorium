@@ -26,9 +26,9 @@ function Splash() {
   return (
     <main className="grid min-h-dvh place-items-center bg-bg px-6 text-fg">
       <div className="text-center">
-        <p className="kicker">Scripture \u00b7 Study \u00b7 Notes</p>
+        <p className="kicker">Scripture · Study · Notes</p>
         <h1 className="font-serif text-4xl">Scriptorium</h1>
-        <p className="mt-2 text-muted">Opening your library\u2026</p>
+        <p className="mt-2 text-muted">Opening your library…</p>
       </div>
     </main>
   );
