@@ -1,0 +1,10 @@
+node_modules
+dist
+.output
+.vercel
+.tanstack
+.grok
+screenshots
+artifacts
+.git
+*.log

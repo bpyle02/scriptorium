@@ -1,0 +1,17 @@
+node_modules
+dist
+.output
+.vercel
+.tanstack
+.grok
+screenshots
+artifacts
+*.log
+
+# Personal study notes exported from the app. Never commit these.
+scriptorium-notes-*.json
+scriptorium-notes-*.md
+
+# Built from public-domain sources by scripts/prepare-library.mjs
+public/library/bibles/*.json
+public/library/xrefs.json
