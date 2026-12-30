@@ -5,6 +5,8 @@ export type BibleDoc = {
   year: string;
   license: string;
   source: string;
+  /** Translator notes keyed as book.chapter.verse, when the edition includes them. */
+  notes?: Record<string, string>;
   books: { id: string; chapters: string[][] }[];
 };
 

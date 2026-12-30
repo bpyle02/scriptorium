@@ -8,19 +8,22 @@ Notes, highlights, bookmarks, and downloaded resources are stored in the browser
 
 ## Library
 
-Public-domain texts included for download:
+The library offers public-domain and openly licensed texts. A reader downloads the ones they want; the files then stay on the device.
 
-- King James Version
-- American Standard Version (1901)
-- World English Bible
+Bundled with the app, and rebuilt by `scripts/prepare-library.mjs` when missing:
 
-Cross-references come from [OpenBible.info](https://www.openbible.info/labs/cross-references/) (CC BY) and are drawn largely from the public-domain Treasury of Scripture Knowledge. Bible texts are packaged from the [thiagobodruk/bible](https://github.com/thiagobodruk/bible) collection.
+- King James Version, American Standard Version (1901), and World English Bible, from the [thiagobodruk/bible](https://github.com/thiagobodruk/bible) collection
+- Cross-references from [OpenBible.info](https://www.openbible.info/labs/cross-references/) (CC BY), drawn largely from the Treasury of Scripture Knowledge
 
-Study notes, the dictionary, the homilies, and the interlinear glosses were written for Scriptorium. Strong’s numbers follow the public-domain concordance. Copyrighted translations are not included. The library can open a draft email asking a publisher for permission.
+Downloaded on request, and not committed here:
 
-## Library texts
+- Other public-domain Bibles (Young, Darby, Geneva 1599, Douay-Rheims, Webster, JPS 1917, Brenton’s Septuagint, Luther 1912, Louis Segond, Reina-Valera 1909, the Clementine Vulgate, the Westminster Leningrad Codex, and others) from the [Free Use Bible API](https://bible.helloao.org/)
+- Public-domain commentaries from the same API, including Jamieson–Fausset–Brown, Matthew Henry, John Gill, Adam Clarke, Keil and Delitzsch, Barnes, and Calvin
+- The [SBL Greek New Testament](https://github.com/LogosBible/SBLGNT) (CC BY 4.0)
+- Greek and Hebrew interlinears and lexicons from [STEP Bible](https://github.com/STEPBible/STEPBible-Data) (CC BY 4.0)
+- Public-domain creeds and confessions from [Creeds.json](https://github.com/NonlinearFruit/Creeds.json)
 
-King James Version, American Standard Version, World English Bible, and the cross-reference index are not personal notes. They are rebuilt from public-domain sources by `node scripts/prepare-library.mjs`. `npm run dev` and `npm run build` run that step when the files are missing. The script needs network access the first time.
+Copyrighted translations are not included. The library can open a draft email asking a publisher for permission. Generated study notes are not shipped.
 
 ## Docker
 

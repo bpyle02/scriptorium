@@ -1,4 +1,4 @@
-export type Testament = "OT" | "NT";
+export type Testament = "OT" | "NT" | "DC";
 
 export type BookMeta = {
   id: string;
@@ -49,6 +49,20 @@ export const BOOKS: BookMeta[] = [
   { id: "hag", name: "Haggai", short: "Hag", testament: "OT", chapters: 2, aliases: ["haggai", "hag"] },
   { id: "zec", name: "Zechariah", short: "Zech", testament: "OT", chapters: 14, aliases: ["zechariah", "zech", "zec"] },
   { id: "mal", name: "Malachi", short: "Mal", testament: "OT", chapters: 4, aliases: ["malachi", "mal"] },
+  { id: "tob", name: "Tobit", short: "Tob", testament: "DC", chapters: 14, aliases: ["tobit", "tob"] },
+  { id: "jdt", name: "Judith", short: "Jdt", testament: "DC", chapters: 16, aliases: ["judith", "jdt"] },
+  { id: "wis", name: "Wisdom", short: "Wis", testament: "DC", chapters: 19, aliases: ["wisdom", "wisdom of solomon", "wis"] },
+  { id: "sir", name: "Sirach", short: "Sir", testament: "DC", chapters: 51, aliases: ["sirach", "ecclesiasticus", "sir"] },
+  { id: "bar", name: "Baruch", short: "Bar", testament: "DC", chapters: 6, aliases: ["baruch"] },
+  { id: "lje", name: "Letter of Jeremiah", short: "LJe", testament: "DC", chapters: 1, aliases: ["letter of jeremiah", "epistle of jeremiah"] },
+  { id: "1es", name: "1 Esdras", short: "1 Esd", testament: "DC", chapters: 9, aliases: ["1 esdras", "1 esd"] },
+  { id: "1ma", name: "1 Maccabees", short: "1 Macc", testament: "DC", chapters: 16, aliases: ["1 maccabees", "1 macc"] },
+  { id: "2ma", name: "2 Maccabees", short: "2 Macc", testament: "DC", chapters: 15, aliases: ["2 maccabees", "2 macc"] },
+  { id: "3ma", name: "3 Maccabees", short: "3 Macc", testament: "DC", chapters: 7, aliases: ["3 maccabees", "3 macc"] },
+  { id: "4ma", name: "4 Maccabees", short: "4 Macc", testament: "DC", chapters: 18, aliases: ["4 maccabees", "4 macc"] },
+  { id: "man", name: "Prayer of Manasseh", short: "Pr Man", testament: "DC", chapters: 1, aliases: ["prayer of manasseh", "manasseh"] },
+  { id: "esg", name: "Greek Esther", short: "Gk Est", testament: "DC", chapters: 10, aliases: ["greek esther", "esther greek"] },
+  { id: "ps2", name: "Psalm 151", short: "Ps 151", testament: "DC", chapters: 1, aliases: ["psalm 151"] },
   { id: "mat", name: "Matthew", short: "Matt", testament: "NT", chapters: 28, aliases: ["matthew", "matt", "mt"] },
   { id: "mrk", name: "Mark", short: "Mark", testament: "NT", chapters: 16, aliases: ["mark", "mrk", "mk"] },
   { id: "luk", name: "Luke", short: "Luke", testament: "NT", chapters: 24, aliases: ["luke", "luk", "lk"] },

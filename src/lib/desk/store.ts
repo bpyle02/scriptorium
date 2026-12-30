@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { bookById } from "@/lib/bible/canon";
 import type { ScriptureRef } from "@/lib/bible/refs";
 import { catalogItem, isBibleItem } from "@/lib/library/catalog";
+import { acquireResource } from "@/lib/library/acquire";
 import {
   annotationId,
   deleteAnnotation,
@@ -86,6 +87,13 @@ function samePlace(a: Passage, b: Passage): boolean {
   );
 }
 
+async function fetchLocal(file: string | undefined): Promise<unknown> {
+  if (!file) throw new Error("This resource cannot be downloaded.");
+  const response = await fetch(file);
+  if (!response.ok) throw new Error("The download did not complete.");
+  return response.json();
+}
+
 function clampPassage(next: Passage): Passage {
   const book = bookById(next.bookId) ?? bookById("jhn");
   const bookId = book?.id ?? "jhn";
@@ -109,7 +117,7 @@ export type DeskState = Prefs & {
   lookup: string | null;
   settingsOpen: boolean;
   boot: () => Promise<void>;
-  installResource: (id: string) => Promise<void>;
+  installResource: (id: string, onStatus?: (message: string) => void) => Promise<void>;
   removeResource: (id: string) => Promise<void>;
   goTo: (next: Passage, opts?: GoOpts) => void;
   openScripture: (ref: ScriptureRef) => void;
@@ -211,7 +219,7 @@ export const useDesk = create<DeskState>((set, get) => ({
     let activeResource = saved.activeResource ?? null;
     if (activeResource && !studyIds.includes(activeResource)) activeResource = null;
     if (!activeResource) {
-      activeResource = studyIds.includes("commentary") ? "commentary" : (studyIds[0] ?? null);
+      activeResource = studyIds[0] ?? null;
     }
     const next: Partial<DeskState> = {
       booted: true,
@@ -236,20 +244,17 @@ export const useDesk = create<DeskState>((set, get) => ({
     persist(get());
   },
 
-  installResource: async (id) => {
+  installResource: async (id, onStatus) => {
     const item = catalogItem(id);
-    if (!item?.file) throw new Error("This resource cannot be downloaded.");
-    const response = await fetch(item.file);
-    if (!response.ok) throw new Error("The download did not complete.");
-    const data: unknown = await response.json();
+    if (!item || item.permission) throw new Error("This resource cannot be downloaded.");
+    onStatus?.("Downloading…");
+    const data = item.remote ? await acquireResource(id, onStatus) : await fetchLocal(item.file);
     await putBlob(id, data);
     const installed = [...new Set([...get().installed, id])];
     await kvSet("installed", installed);
     await requestDurableStorage();
     const patch: Partial<DeskState> = { installed };
-    if (item.kind !== "bible" && (!get().activeResource || item.id === "commentary")) {
-      patch.activeResource = id;
-    }
+    if (item.kind !== "bible" && !get().activeResource) patch.activeResource = id;
     if (item.kind === "bible" && !get().installed.some((installedId) => isBibleItem(installedId))) {
       patch.passage = { ...get().passage, version: id };
     }

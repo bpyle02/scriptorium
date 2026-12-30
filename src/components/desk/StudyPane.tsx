@@ -2,18 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import { Link2, Unlink } from "lucide-react";
 import { bookById } from "@/lib/bible/canon";
 import { formatRef, parseScriptureRef, parseStoredRef } from "@/lib/bible/refs";
-import { normalizeWord } from "@/lib/bible/words";
 import { CATALOG, catalogItem } from "@/lib/library/catalog";
 import type {
   CommentaryDoc,
-  DictionaryDoc,
-  DictionaryEntry,
   InterlinearDoc,
   LexiconDoc,
   LexiconEntry,
   SermonsDoc,
   XrefDoc,
 } from "@/lib/library/docs";
+import { normStrong } from "@/lib/library/acquire";
 import { loadInstalled, useDesk } from "@/lib/desk/store";
 import { MarkdownView, RichText } from "@/components/desk/MarkdownView";
 import { PaneFrame } from "@/components/desk/BiblePane";
@@ -72,19 +70,18 @@ export function StudyPane() {
       ) : (
         <div className="grid flex-1 place-items-center px-6 text-center">
           <div className="max-w-sm">
-            <p className="text-muted">Download a commentary, interlinear, dictionary, or lexicon. They stay on this device.</p>
+            <p className="text-muted">Download a commentary, interlinear, lexicon, or confession. They stay on this device.</p>
             <button type="button" className="btn-primary mt-4" onClick={() => setLibraryOpen(true)}>
               Open library
             </button>
           </div>
         </div>
       )}
-      {current?.id === "commentary" ? <CommentaryView /> : null}
-      {current?.id === "dictionary" ? <DictionaryView /> : null}
-      {current?.id === "lexicon" ? <LexiconView /> : null}
-      {current?.id === "interlinear" ? <InterlinearView /> : null}
-      {current?.id === "xrefs" ? <XrefView /> : null}
-      {current?.id === "sermons" ? <SermonView /> : null}
+      {current?.kind === "commentary" ? <CommentaryView id={current.id} /> : null}
+      {current?.kind === "lexicon" ? <LexiconView id={current.id} /> : null}
+      {current?.kind === "interlinear" ? <InterlinearView id={current.id} /> : null}
+      {current?.kind === "xrefs" ? <XrefView /> : null}
+      {current?.kind === "standard" ? <DocumentView id={current.id} /> : null}
       {current ? <p className="border-t border-border px-3 py-2 text-xs text-muted">{catalogItem(current.id)?.license}</p> : null}
     </PaneFrame>
   );
@@ -104,8 +101,8 @@ function useResource<T>(id: string) {
   return doc;
 }
 
-function CommentaryView() {
-  const doc = useResource<CommentaryDoc>("commentary");
+function CommentaryView({ id }: { id: string }) {
+  const doc = useResource<CommentaryDoc>(id);
   const passage = useDesk((state) => state.passage);
   const studySync = useDesk((state) => state.studySync);
   const [bookId, setBookId] = useState(passage.bookId);
@@ -191,131 +188,69 @@ function CommentaryView() {
   );
 }
 
-function DictionaryView() {
-  const doc = useResource<DictionaryDoc>("dictionary");
-  const lookup = useDesk((state) => state.lookup);
-  const studySync = useDesk((state) => state.studySync);
-  const [entryId, setEntryId] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-
-  useEffect(() => {
-    if (!doc || !studySync || !lookup) return;
-    const hit = matchDictionary(doc.entries, lookup);
-    if (hit) setEntryId(hit.id);
-  }, [doc, studySync, lookup]);
-
-  const entries = useMemo(() => {
-    if (!doc) return [];
-    const needle = query.trim().toLowerCase();
-    if (!needle) return doc.entries;
-    return doc.entries.filter((entry) => entry.title.toLowerCase().includes(needle) || entry.aliases.some((alias) => alias.includes(needle)) || entry.body.toLowerCase().includes(needle));
-  }, [doc, query]);
-  const entry = doc?.entries.find((item) => item.id === (entryId ?? entries[0]?.id)) ?? entries[0];
-
-  if (!doc) return <p className="p-4 text-muted">Opening the dictionary…</p>;
-  return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[11rem_minmax(0,1fr)]">
-      <aside className="max-h-40 overflow-y-auto border-b border-border md:max-h-none md:border-r md:border-b-0">
-        <input className="field m-2 w-[calc(100%-1rem)]" placeholder="Search dictionary" aria-label="Search dictionary" value={query} onChange={(event) => setQuery(event.target.value)} />
-        {entries.map((item) => (
-          <button key={item.id} type="button" className={cn("block w-full px-3 py-2 text-left text-sm", item.id === entry?.id && "bg-surface-2")} onClick={() => setEntryId(item.id)}>
-            {item.title}
-          </button>
-        ))}
-      </aside>
-      <article className="min-h-0 overflow-y-auto px-4 py-3">
-        {entry ? (
-          <>
-            <p className="kicker">{studySync && lookup ? `From “${lookup}”` : "Article"}</p>
-            <h3 className="font-serif text-2xl">{entry.title}</h3>
-            <RichText text={entry.body} />
-            {entry.see?.length ? (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {entry.see.map((id) => {
-                  const target = doc.entries.find((item) => item.id === id);
-                  if (!target) return null;
-                  return (
-                    <button key={id} type="button" className="rounded-full border border-border px-3 py-1 text-sm" onClick={() => setEntryId(id)}>
-                      {target.title}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
-            {studySync && lookup && !matchDictionary(doc.entries, lookup) ? (
-              <p className="mt-3 text-sm text-muted">No article for “{lookup}”. Try the lexicon, or search above.</p>
-            ) : null}
-          </>
-        ) : (
-          <p className="text-muted">No articles match.</p>
-        )}
-      </article>
-    </div>
-  );
-}
-
-function matchDictionary(entries: DictionaryEntry[], raw: string): DictionaryEntry | undefined {
-  const word = normalizeWord(raw);
-  if (!word) return undefined;
-  return (
-    entries.find((entry) => entry.aliases.includes(word)) ||
-    (word.endsWith("s") ? entries.find((entry) => entry.aliases.includes(word.slice(0, -1))) : undefined) ||
-    (word.endsWith("eth") ? entries.find((entry) => entry.aliases.includes(word.slice(0, -3))) : undefined)
-  );
-}
-
-function LexiconView() {
-  const doc = useResource<LexiconDoc>("lexicon");
-  const interlinear = useResource<InterlinearDoc>("interlinear");
+function LexiconView({ id }: { id: string }) {
+  const doc = useResource<LexiconDoc>(id);
   const passage = useDesk((state) => state.passage);
   const lookup = useDesk((state) => state.lookup);
   const studySync = useDesk((state) => state.studySync);
   const installed = useDesk((state) => state.installed);
+  const greek = useResource<InterlinearDoc>(installed.includes("tagnt") ? "tagnt" : "none");
+  const hebrew = useResource<InterlinearDoc>(installed.includes("tahot") ? "tahot" : "none");
   const [entryId, setEntryId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const verseKey = passage.verse ? `${passage.bookId}.${passage.chapter}.${passage.verse}` : "";
-  const verseWords = studySync && installed.includes("interlinear") ? (interlinear?.verses[verseKey] ?? []) : [];
+  const verseWords = studySync ? [...(greek?.verses[verseKey] ?? []), ...(hebrew?.verses[verseKey] ?? [])] : [];
 
   useEffect(() => {
     if (!doc || !studySync || !lookup) return;
-    const hit = doc.entries.find((entry) => entry.id.toLowerCase() === lookup.toLowerCase() || entry.gloss.toLowerCase().includes(lookup.toLowerCase()));
+    const hit = findLexeme(doc, lookup);
     if (hit) setEntryId(hit.id);
   }, [doc, studySync, lookup]);
 
   const entries = useMemo(() => {
     if (!doc) return [];
     const needle = query.trim().toLowerCase();
-    if (!needle) return doc.entries;
-    return doc.entries.filter((entry) => `${entry.id} ${entry.lemma} ${entry.translit} ${entry.gloss} ${entry.def}`.toLowerCase().includes(needle));
+    const pool = needle
+      ? doc.entries.filter((entry) => `${entry.id} ${entry.lemma} ${entry.translit} ${entry.gloss} ${entry.def}`.toLowerCase().includes(needle))
+      : doc.entries;
+    return pool.slice(0, 40);
   }, [doc, query]);
-  const entry = doc?.entries.find((item) => item.id === (entryId ?? entries[0]?.id)) ?? entries[0];
+  const entry = doc?.entries.find((item) => item.id === entryId) ?? entries[0];
   if (!doc) return <p className="p-4 text-muted">Opening the lexicon…</p>;
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[12rem_minmax(0,1fr)]">
       <aside className="max-h-44 overflow-y-auto border-b border-border md:max-h-none md:border-r md:border-b-0">
-        <input className="field m-2 w-[calc(100%-1rem)]" placeholder="Search Strong’s" aria-label="Search lexicon" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <input className="field m-2 w-[calc(100%-1rem)]" placeholder="Search Strong’s, a lemma, or a gloss" aria-label="Search lexicon" value={query} onChange={(event) => setQuery(event.target.value)} />
         {verseWords.length ? (
           <div className="px-2 pb-2">
             <p className="kicker px-1">This verse</p>
-            {uniqueStrongs(verseWords.map((word) => word.s)).map((id) => (
-              <button key={id} type="button" className="block w-full rounded-md px-2 py-1 text-left text-sm hover:bg-surface-2" onClick={() => setEntryId(id)}>
-                {id}
+            {uniqueStrongs(verseWords.map((word) => word.s)).map((strong) => (
+              <button key={strong} type="button" className="block w-full rounded-md px-2 py-1 text-left text-sm hover:bg-surface-2" onClick={() => setEntryId(normStrong(strong) || strong)}>
+                {strong}
               </button>
             ))}
           </div>
         ) : null}
         {entries.map((item) => (
           <button key={item.id} type="button" className={cn("block w-full px-3 py-2 text-left text-sm", item.id === entry?.id && "bg-surface-2")} onClick={() => setEntryId(item.id)}>
-            <span className="text-accent">{item.id}</span> {item.translit}
+            <span className="text-accent">{item.id}</span> {item.translit || item.gloss}
           </button>
         ))}
+        {doc.entries.length > entries.length ? <p className="px-3 py-2 text-xs text-muted">Search to narrow {doc.entries.length.toLocaleString()} entries.</p> : null}
       </aside>
       <article className="min-h-0 overflow-y-auto px-4 py-3">
         {entry ? <LexiconArticle entry={entry} /> : <p className="text-muted">No lexicon entry.</p>}
       </article>
     </div>
   );
+}
+
+function findLexeme(doc: LexiconDoc, raw: string): LexiconEntry | undefined {
+  const strong = normStrong(raw);
+  if (strong) return doc.entries.find((entry) => entry.id === strong || entry.id.startsWith(strong));
+  const word = raw.toLowerCase();
+  return doc.entries.find((entry) => entry.gloss.toLowerCase() === word || entry.translit.toLowerCase() === word || entry.lemma.toLowerCase() === word);
 }
 
 function LexiconArticle({ entry }: { entry: LexiconEntry }) {
@@ -334,77 +269,81 @@ function uniqueStrongs(ids: string[]): string[] {
   return [...new Set(ids)];
 }
 
-function InterlinearView() {
-  const doc = useResource<InterlinearDoc>("interlinear");
-  const lexicon = useResource<LexiconDoc>("lexicon");
+function InterlinearView({ id }: { id: string }) {
+  const doc = useResource<InterlinearDoc>(id);
+  const lexicon = useResource<LexiconDoc>(id === "tahot" ? "tbesh" : "tbesg");
   const passage = useDesk((state) => state.passage);
   const studySync = useDesk((state) => state.studySync);
   const openScripture = useDesk((state) => state.openScripture);
   const installed = useDesk((state) => state.installed);
-  const [picked, setPicked] = useState("jhn.1.1");
+  const [picked, setPicked] = useState(1);
   const [strong, setStrong] = useState<string | null>(null);
-  const syncedKey = passage.verse ? `${passage.bookId}.${passage.chapter}.${passage.verse}` : "";
-  const activeKey = studySync ? syncedKey : picked;
+  const verseNumbers = useMemo(() => {
+    if (!doc) return [];
+    const prefix = `${passage.bookId}.${passage.chapter}.`;
+    const numbers = new Set<number>();
+    for (const key of Object.keys(doc.verses)) {
+      if (!key.startsWith(prefix)) continue;
+      const verse = Number(key.slice(prefix.length));
+      if (verse) numbers.add(verse);
+    }
+    return [...numbers].sort((a, b) => a - b);
+  }, [doc, passage.bookId, passage.chapter]);
+  const activeVerse = studySync ? (passage.verse ?? verseNumbers[0] ?? 1) : picked;
+  const activeKey = `${passage.bookId}.${passage.chapter}.${activeVerse}`;
   const words = doc?.verses[activeKey] ?? [];
-  const entry = lexicon?.entries.find((item) => item.id === strong);
+  const entry = lexicon?.entries.find((item) => strong && (item.id === strong || item.id.startsWith(strong)));
 
   if (!doc) return <p className="p-4 text-muted">Opening the interlinear…</p>;
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[12rem_minmax(0,1fr)]">
-      <aside className="max-h-40 overflow-y-auto border-b border-border md:max-h-none md:border-r md:border-b-0">
-        <p className="kicker px-3 pt-3">Passages</p>
-        {doc.passages.map((item) => (
+    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <p className="text-sm text-muted">{doc.note}</p>
+      <div className="mt-3 flex flex-wrap gap-1">
+        {verseNumbers.map((verse) => (
           <button
-            key={item.ref}
+            key={verse}
             type="button"
-            className={cn("block w-full px-3 py-2 text-left text-sm", item.ref === activeKey && "bg-surface-2")}
+            className={cn("rounded-full border px-2.5 py-1 text-sm", verse === activeVerse ? "border-primary bg-primary text-primary-fg" : "border-border")}
             onClick={() => {
-              setPicked(item.ref);
-              if (!studySync) return;
-              const ref = parseStoredRef(item.ref);
-              if (ref) openScripture(ref);
+              setPicked(verse);
+              if (studySync) openScripture({ bookId: passage.bookId, chapter: passage.chapter, verse });
             }}
           >
-            {item.label}
+            {verse}
           </button>
         ))}
-      </aside>
-      <article className="min-h-0 overflow-y-auto px-4 py-3">
-        <p className="text-sm text-muted">{doc.note}</p>
-        {words.length ? (
-          <>
-            <h3 className="mt-2 font-serif text-xl">{formatStored(activeKey)}</h3>
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {words.map((word, index) => (
-                <button
-                  key={`${word.s}-${index}`}
-                  type="button"
-                  className={cn("rounded-md border border-border bg-surface px-2 py-2 text-left", strong === word.s && "border-primary")}
-                  onClick={() => setStrong(word.s)}
-                >
-                  <span className="script-text block font-serif text-lg">{word.w}</span>
-                  <span className="block text-sm text-muted">{word.t}</span>
-                  <span className="block text-sm">{word.g}</span>
-                  <span className="text-xs text-accent">{word.s}</span>
-                </button>
-              ))}
+      </div>
+      {words.length ? (
+        <>
+          <h3 className="mt-3 font-serif text-xl">{formatStored(activeKey)}</h3>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {words.map((word, index) => (
+              <button
+                key={`${word.s}-${index}`}
+                type="button"
+                className={cn("rounded-md border border-border bg-surface px-2 py-2 text-left", strong === word.s && "border-primary")}
+                onClick={() => setStrong(word.s)}
+              >
+                <span className="script-text block font-serif text-lg">{word.w}</span>
+                <span className="block text-sm text-muted">{word.t}</span>
+                <span className="block text-sm">{word.g}</span>
+                <span className="text-xs text-accent">{word.s}</span>
+              </button>
+            ))}
+          </div>
+          {entry ? (
+            <div className="mt-4 rounded-md bg-surface-2 p-3">
+              <LexiconArticle entry={entry} />
             </div>
-            {entry && installed.includes("lexicon") ? (
-              <div className="mt-4 rounded-md bg-surface-2 p-3">
-                <LexiconArticle entry={entry} />
-              </div>
-            ) : strong ? (
-              <p className="mt-3 text-sm text-muted">Install the lexicon to read {strong}.</p>
-            ) : null}
-          </>
-        ) : (
-          <p className="mt-3 text-muted">
-            {studySync
-              ? "No interlinear line for this verse. Choose a passage from the contents, and the Bible will follow."
-              : "Choose a passage."}
-          </p>
-        )}
-      </article>
+          ) : strong ? (
+            <p className="mt-3 text-sm text-muted">
+              {installed.includes(id === "tahot" ? "tbesh" : "tbesg") ? `No article for ${strong}.` : `Install the ${id === "tahot" ? "Hebrew" : "Greek"} lexicon to read ${strong}.`}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <p className="mt-3 text-muted">No interlinear line for this verse. Open a verse in the Bible while this pane is synced.</p>
+      )}
     </div>
   );
 }
@@ -449,40 +388,31 @@ function XrefView() {
   );
 }
 
-function SermonView() {
-  const doc = useResource<SermonsDoc>("sermons");
-  const passage = useDesk((state) => state.passage);
-  const studySync = useDesk((state) => state.studySync);
-  const [id, setId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!doc || !studySync) return;
-    const match = doc.items.find((item) => {
-      const ref = parseScriptureRef(item.passage);
-      return ref && ref.bookId === passage.bookId && ref.chapter === passage.chapter;
-    });
-    if (match) setId(match.id);
-  }, [doc, studySync, passage.bookId, passage.chapter]);
-
-  const sermon = doc?.items.find((item) => item.id === (id ?? doc.items[0]?.id));
-  if (!doc) return <p className="p-4 text-muted">Opening homilies…</p>;
+function DocumentView({ id }: { id: string }) {
+  const doc = useResource<SermonsDoc>(id);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const items = useMemo(() => {
+    if (!doc) return [];
+    const needle = query.trim().toLowerCase();
+    if (!needle) return doc.items;
+    return doc.items.filter((item) => `${item.title} ${item.body}`.toLowerCase().includes(needle));
+  }, [doc, query]);
+  const current = items.find((item) => item.id === selected) ?? items[0];
+  if (!doc) return <p className="p-4 text-muted">Opening the text…</p>;
   return (
     <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[12rem_minmax(0,1fr)]">
       <aside className="max-h-36 overflow-y-auto border-b border-border md:max-h-none md:border-r md:border-b-0">
-        {doc.items.map((item) => (
-          <button key={item.id} type="button" className={cn("block w-full px-3 py-3 text-left text-sm", item.id === sermon?.id && "bg-surface-2")} onClick={() => setId(item.id)}>
+        <input className="field m-2 w-[calc(100%-1rem)]" placeholder="Search" aria-label="Search this collection" value={query} onChange={(event) => setQuery(event.target.value)} />
+        {items.map((item) => (
+          <button key={item.id} type="button" className={cn("block w-full px-3 py-3 text-left text-sm", item.id === current?.id && "bg-surface-2")} onClick={() => setSelected(item.id)}>
             <span className="block font-medium">{item.title}</span>
-            <span className="text-muted">{item.passage}</span>
+            {item.passage ? <span className="text-muted">{item.passage}</span> : null}
           </button>
         ))}
       </aside>
       <article className="min-h-0 overflow-y-auto px-4 py-3">
-        {sermon ? (
-          <>
-            <p className="kicker">{sermon.passage}</p>
-            <MarkdownView source={`# ${sermon.title}\n\n${sermon.body}`} />
-          </>
-        ) : null}
+        {current ? <MarkdownView source={`# ${current.title}\n\n${current.body}`} /> : <p className="text-muted">Nothing matches.</p>}
       </article>
     </div>
   );

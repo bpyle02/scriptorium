@@ -1,8 +1,20 @@
-import { useState } from "react";
-import { Download, Mail, Trash2 } from "lucide-react";
-import { CATALOG, permissionMailto, type CatalogItem } from "@/lib/library/catalog";
+import { useMemo, useState } from "react";
+import { Download, Mail, Search, Trash2 } from "lucide-react";
+import { CATALOG, permissionMailto, type CatalogItem, type ResourceKind } from "@/lib/library/catalog";
 import { useDesk } from "@/lib/desk/store";
 import { cn } from "@/lib/utils";
+
+const FILTERS: { id: "all" | "installed" | ResourceKind | "permission"; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "installed", label: "On this device" },
+  { id: "bible", label: "Bibles" },
+  { id: "commentary", label: "Commentaries" },
+  { id: "interlinear", label: "Interlinear" },
+  { id: "lexicon", label: "Lexicons" },
+  { id: "standard", label: "Creeds" },
+  { id: "xrefs", label: "Cross-references" },
+  { id: "permission", label: "Needs permission" },
+];
 
 export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
   const installed = useDesk((state) => state.installed);
@@ -12,15 +24,32 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
   const memoryOk = useDesk((state) => state.memoryOk);
   const [status, setStatus] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("all");
   const free = CATALOG.filter((item) => !item.permission);
   const locked = CATALOG.filter((item) => item.permission);
   const hasBible = installed.some((id) => CATALOG.find((item) => item.id === id)?.kind === "bible" && !CATALOG.find((item) => item.id === id)?.permission);
+  const needle = query.trim().toLowerCase();
+
+  const visibleFree = useMemo(() => {
+    return free.filter((item) => {
+      if (filter === "permission") return false;
+      if (filter === "installed" && !installed.includes(item.id)) return false;
+      if (filter !== "all" && filter !== "installed" && item.kind !== filter) return false;
+      return matches(item, needle);
+    });
+  }, [free, filter, installed, needle]);
+
+  const visibleLocked = useMemo(() => {
+    if (filter !== "all" && filter !== "permission") return [];
+    return locked.filter((item) => matches(item, needle));
+  }, [locked, filter, needle]);
 
   async function install(item: CatalogItem) {
     setBusy(item.id);
     setStatus((current) => ({ ...current, [item.id]: "Downloading…" }));
     try {
-      await installResource(item.id);
+      await installResource(item.id, (message) => setStatus((current) => ({ ...current, [item.id]: message })));
       setStatus((current) => ({ ...current, [item.id]: "" }));
     } catch (error) {
       setStatus((current) => ({
@@ -33,10 +62,8 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
   }
 
   async function installRecommended() {
-    const queue = free.filter((item) => item.recommended && item.file && !installed.includes(item.id));
-    for (const item of queue) {
-      await install(item);
-    }
+    const queue = free.filter((item) => item.recommended && !installed.includes(item.id));
+    for (const item of queue) await install(item);
   }
 
   return (
@@ -46,7 +73,7 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
           <p className="kicker">On this device</p>
           <h1 className="font-serif text-4xl text-balance">{variant === "page" ? "Build your library" : "Library"}</h1>
           <p className="mt-3 max-w-prose text-muted">
-            Scriptorium keeps Scripture, study tools, and your notes in this browser’s durable storage, not a temporary session. Download what you want to work with. Nothing here is sent to an account.
+            Download a translation, commentary, lexicon, or confession. It is saved in this browser’s durable storage and can be read without a connection afterward. Notes you write are not part of these downloads.
           </p>
           {variant === "page" ? (
             <div className="mt-5 flex flex-wrap gap-2">
@@ -64,8 +91,32 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
           ) : null}
         </div>
         <div>
-          <ul className="space-y-3">
-            {free.map((item) => {
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
+            <input
+              className="field w-full py-2 pr-3 pl-9"
+              value={query}
+              placeholder="Search titles, languages, or sources"
+              aria-label="Search the library"
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </div>
+          <div className="mt-3 flex gap-2 overflow-x-auto pb-1" role="toolbar" aria-label="Filter the library">
+            {FILTERS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={filter === item.id}
+                className={cn("shrink-0 rounded-full border px-3 py-1 text-sm", filter === item.id ? "border-primary bg-primary text-primary-fg" : "border-border")}
+                onClick={() => setFilter(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-3 text-sm text-muted">{visibleFree.length + visibleLocked.length} shown</p>
+          <ul className="mt-3 space-y-3">
+            {visibleFree.map((item) => {
               const onDevice = installed.includes(item.id);
               return (
                 <li key={item.id} className="rounded-lg border border-border bg-surface p-4">
@@ -94,32 +145,42 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
               );
             })}
           </ul>
-          <h2 className="mt-8 font-serif text-2xl">Needs permission</h2>
-          <p className="mt-1 text-sm text-muted">These texts are not included. A draft email opens in your mail app so you can ask the publisher.</p>
-          <ul className="mt-3 space-y-3">
-            {locked.map((item) => (
-              <li key={item.id} className="rounded-lg border border-border bg-surface p-4">
-                <p className="kicker">{item.permission?.publisher}</p>
-                <h3 className="font-serif text-xl">{item.title}</h3>
-                <p className="mt-1 text-sm text-muted">{item.blurb}</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <a className="btn-primary" href={permissionMailto(item)}>
-                    <Mail className="size-4" />
-                    Draft request
-                  </a>
-                  {item.permission ? (
-                    <a className="btn-ghost" href={item.permission.url} target="_blank" rel="noreferrer">
-                      Publisher page
-                    </a>
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ul>
+          {!visibleFree.length && !visibleLocked.length ? <p className="mt-4 text-sm text-muted">Nothing matches that search.</p> : null}
+          {visibleLocked.length ? (
+            <>
+              <h2 className="mt-8 font-serif text-2xl">Needs permission</h2>
+              <p className="mt-1 text-sm text-muted">These texts are not included. A draft email opens in your mail app so you can ask the publisher.</p>
+              <ul className="mt-3 space-y-3">
+                {visibleLocked.map((item) => (
+                  <li key={item.id} className="rounded-lg border border-border bg-surface p-4">
+                    <p className="kicker">{item.permission?.publisher}</p>
+                    <h3 className="font-serif text-xl">{item.title}</h3>
+                    <p className="mt-1 text-sm text-muted">{item.blurb}</p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <a className="btn-primary" href={permissionMailto(item)}>
+                        <Mail className="size-4" />
+                        Draft request
+                      </a>
+                      {item.permission ? (
+                        <a className="btn-ghost" href={item.permission.url} target="_blank" rel="noreferrer">
+                          Publisher page
+                        </a>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
         </div>
       </div>
     </div>
   );
+}
+
+function matches(item: CatalogItem, needle: string): boolean {
+  if (!needle) return true;
+  return `${item.title} ${item.abbr ?? ""} ${item.blurb} ${item.license} ${item.source} ${kindLabel(item.kind)}`.toLowerCase().includes(needle);
 }
 
 function kindLabel(kind: CatalogItem["kind"]): string {
@@ -134,10 +195,8 @@ function kindLabel(kind: CatalogItem["kind"]): string {
       return "Interlinear";
     case "lexicon":
       return "Lexicon";
-    case "dictionary":
-      return "Dictionary";
-    case "sermons":
-      return "Sermons";
+    case "standard":
+      return "Creed or confession";
     default:
       return kind;
   }

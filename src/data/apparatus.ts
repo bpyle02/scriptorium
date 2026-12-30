@@ -8,72 +8,7 @@ export type Pericope = {
   title: string;
 };
 
-export const FOOTNOTES: Footnote[] = [
-  {
-    ref: "gen.1.1",
-    text: "“In the beginning” (Hebrew bereshit) opens the canon with time itself as created, not as a stage God happens to enter. The verse does not argue for God’s existence. It assumes him and names him as Maker.",
-  },
-  {
-    ref: "jhn.1.1",
-    text: "“The Word” (Greek logos) is with God and is God before anything is made. The verse does not say the Word began. It says the Word was. John is tying the beginning of Genesis to the Son.",
-  },
-  {
-    ref: "jhn.1.14",
-    text: "“Dwelt among us” translates a verb that means to pitch a tent. It echoes the tabernacle, where the glory of the Lord rested with Israel. The eternal Word takes on flesh. He does not merely appear to be human.",
-  },
-  {
-    ref: "jhn.3.16",
-    text: "“Only begotten” (monogenēs) means unique, the only one of the Father’s kind, not a created being. The verse is both promise and warning: the alternative to trusting the Son is to perish.",
-  },
-  {
-    ref: "gen.1.2",
-    text: "“The Spirit of God” is ruach, a word that can mean wind, breath, or spirit. Here the participle “hovering” pictures attentive presence over the unformed deep, not a mere breeze.",
-  },
-  {
-    ref: "psa.22.16",
-    text: "The Hebrew of “they pierced my hands and my feet” is difficult, and some manuscripts read a verb closer to “like a lion.” The ancient Greek tradition, and the New Testament’s use of this psalm, supports the pierced reading that the church has long heard as pointing to the cross.",
-  },
-  {
-    ref: "isa.7.14",
-    text: "The Hebrew almah means a young woman, often of marriageable age. Matthew 1:23 reads the verse through the Greek parthenos, “virgin,” and applies it to Mary’s conception. The sign in Isaiah’s own day and the later fulfillment are meant to be held together, not flattened.",
-  },
-  {
-    ref: "mat.6.13",
-    text: "The familiar doxology “For thine is the kingdom…” is absent from the earliest manuscripts of the Lord’s Prayer. It is a fitting liturgical ending, already known in Jewish prayer, and many churches still pray it. It should not be treated as part of the oldest text of Matthew.",
-  },
-  {
-    ref: "mrk.16.9",
-    text: "Mark 16:9–20 is missing from important early manuscripts, and the transition from verse 8 is abrupt. Some copies end at 16:8; a shorter ending also exists. The longer ending is ancient and widely used, but it is a textual question, not a settled original line.",
-  },
-  {
-    ref: "luk.22.43",
-    text: "Verses 43–44, the angel and the sweat like blood, are missing in a number of early witnesses and present in others. They are old, vivid, and pastorally beloved. Students should know the manuscript split rather than pretend it is not there.",
-  },
-  {
-    ref: "jhn.5.4",
-    text: "The sentence about an angel stirring the pool is not in the earliest manuscripts of John. It explains a popular belief about Bethesda. Modern editions usually omit it or mark it as a later gloss.",
-  },
-  {
-    ref: "jhn.7.53",
-    text: "John 7:53–8:11, the woman taken in adultery, is absent from the earliest Greek copies and floats to other places in a few manuscripts (after Luke 21, or after John 7:36 or 21:25). The story is early and widely received. It is best read as a beloved episode with an unsettled place in John’s original text.",
-  },
-  {
-    ref: "act.8.37",
-    text: "The Ethiopian’s confession “I believe that Jesus Christ is the Son of God” is not in the earliest manuscripts of Acts. It is a later, orthodox addition that fits the baptismal question the church soon asked. The narrative still reads clearly without it.",
-  },
-  {
-    ref: "rom.8.1",
-    text: "The King James adds “who walk not after the flesh, but after the Spirit.” Those words are strongly supported at the end of verse 4, and a number of later manuscripts repeated them here. The earliest text of verse 1 is the shorter, absolute declaration: there is no condemnation for those in Christ Jesus.",
-  },
-  {
-    ref: "1jn.5.7",
-    text: "The “three heavenly witnesses” (the Father, the Word, and the Holy Spirit) are a late addition, famous as the Comma Johanneum. They are missing from the Greek manuscript tradition until the late middle ages. The undisputed text speaks of three witnesses that agree: the Spirit, the water, and the blood.",
-  },
-  {
-    ref: "rev.22.19",
-    text: "The King James warns against taking away from “the book of life.” The better-supported reading is “the tree of life,” matching verse 14. The warning itself is severe either way: do not edit the prophecy to suit yourself.",
-  },
-];
+export const FOOTNOTES: Footnote[] = [];
 
 export const PERICOPES: Record<string, Pericope[]> = {
   "gen.1": [

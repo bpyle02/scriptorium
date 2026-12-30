@@ -15,7 +15,7 @@ import { formatRef, parseStoredRef } from "@/lib/bible/refs";
 import { normalizeWord, verseTokens } from "@/lib/bible/words";
 import { chapterVerses, verseText, type BibleDoc, type XrefDoc } from "@/lib/library/docs";
 import { CATALOG } from "@/lib/library/catalog";
-import { footnoteFor, pericopesFor } from "@/data/apparatus";
+import { footnoteFor, pericopesFor, type Footnote } from "@/data/apparatus";
 import { annotationId, type HighlightColor } from "@/lib/storage/idb";
 import { loadInstalled, useDesk } from "@/lib/desk/store";
 import { cn } from "@/lib/utils";
@@ -49,6 +49,27 @@ export function BiblePane() {
 
   const bibles = CATALOG.filter((item) => item.kind === "bible" && !item.permission && installed.includes(item.id));
   const book = bookById(passage.bookId);
+  const listed = useMemo(() => {
+    const source = doc
+      ? doc.books.flatMap((item) => {
+          const meta = bookById(item.id);
+          return meta ? [meta] : [];
+        })
+      : BOOKS;
+    return {
+      OT: source.filter((item) => item.testament === "OT"),
+      DC: source.filter((item) => item.testament === "DC"),
+      NT: source.filter((item) => item.testament === "NT"),
+    };
+  }, [doc]);
+  const chapterTotal = doc?.books.find((item) => item.id === passage.bookId)?.chapters.length || book?.chapters || 1;
+
+  useEffect(() => {
+    if (!doc?.books.length) return;
+    if (doc.books.some((item) => item.id === passage.bookId)) return;
+    const first = doc.books[0];
+    if (first) goTo({ ...passage, bookId: first.id, chapter: 1, verse: undefined, verseEnd: undefined });
+  }, [doc, passage, goTo]);
 
   useEffect(() => {
     let cancel = false;
@@ -159,7 +180,7 @@ export function BiblePane() {
         >
           {bibles.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.title}
+              {item.abbr ?? item.title}
             </option>
           ))}
         </select>
@@ -170,14 +191,23 @@ export function BiblePane() {
           onChange={(event) => goTo({ ...passage, bookId: event.target.value, chapter: 1, verse: undefined, verseEnd: undefined })}
         >
           <optgroup label="Old Testament">
-            {BOOKS.filter((item) => item.testament === "OT").map((item) => (
+            {listed.OT.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}
               </option>
             ))}
           </optgroup>
+          {listed.DC.length ? (
+            <optgroup label="Deuterocanon">
+              {listed.DC.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </optgroup>
+          ) : null}
           <optgroup label="New Testament">
-            {BOOKS.filter((item) => item.testament === "NT").map((item) => (
+            {listed.NT.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}
               </option>
@@ -190,7 +220,7 @@ export function BiblePane() {
           value={passage.chapter}
           onChange={(event) => goTo({ ...passage, chapter: Number(event.target.value), verse: undefined, verseEnd: undefined })}
         >
-          {Array.from({ length: book?.chapters ?? 1 }, (_, index) => (
+          {Array.from({ length: chapterTotal }, (_, index) => (
             <option key={index + 1} value={index + 1}>
               {index + 1}
             </option>
@@ -268,7 +298,7 @@ export function BiblePane() {
         {!loading && !doc ? <p className="text-muted">This translation is not on this device.</p> : null}
         {doc ? (
           <div className="mx-auto max-w-prose">
-            <p className="kicker">{doc.abbr} · {book?.testament === "OT" ? "Old Testament" : "New Testament"}</p>
+            <p className="kicker">{doc.abbr} · {testamentLabel(book?.testament)}</p>
             <h2 className="font-serif text-3xl text-balance">{book?.name} {passage.chapter}</h2>
             <p className="mt-1 text-sm text-muted">{doc.name}. {doc.license}.</p>
             <div className="mt-5">
@@ -280,7 +310,7 @@ export function BiblePane() {
                   passage.verse !== undefined &&
                   verse >= passage.verse &&
                   verse <= (passage.verseEnd ?? passage.verse);
-                const note = footnoteFor(passage.bookId, passage.chapter, verse);
+                const note = footnoteFor(passage.bookId, passage.chapter, verse) ?? sourceFootnote(doc, passage.bookId, passage.chapter, verse);
                 return (
                   <div key={verse} data-verse-key={`${passage.bookId}.${passage.chapter}.${verse}`} className="mb-3">
                     {heading ? <h3 className="mt-6 mb-2 font-serif text-lg text-accent">{heading.title}</h3> : null}
@@ -331,6 +361,7 @@ export function BiblePane() {
           xrefs={xrefs?.map[`${passage.bookId}.${passage.chapter}.${openVerse}`] ?? []}
           xrefAttribution={xrefs?.attribution}
           installedXrefs={installed.includes("xrefs")}
+          sourceNote={doc?.notes?.[`${passage.bookId}.${passage.chapter}.${openVerse}`]}
           onClose={() => setOpenVerse(null)}
           onOpenRef={(key) => {
             const ref = parseStoredRef(key);
@@ -366,6 +397,7 @@ function VerseCard({
   xrefs,
   xrefAttribution,
   installedXrefs,
+  sourceNote,
   onClose,
   onOpenRef,
   onPatch,
@@ -376,6 +408,7 @@ function VerseCard({
   xrefs: string[];
   xrefAttribution?: string;
   installedXrefs: boolean;
+  sourceNote?: string;
   onClose: () => void;
   onOpenRef: (key: string) => void;
   onPatch: (patch: Partial<{ highlight: HighlightColor | null; underline: boolean; bookmark: boolean; quickNote: string }>) => void;
@@ -384,7 +417,7 @@ function VerseCard({
   const passage = useDesk((state) => state.passage);
   const annotation = useDesk((state) => state.annotations[annotationId(passage.version, passage.bookId, passage.chapter, verse)]);
   const [quick, setQuick] = useState(annotation?.quickNote ?? "");
-  const note = footnoteFor(passage.bookId, passage.chapter, verse);
+  const note = sourceNote ? { text: sourceNote } : footnoteFor(passage.bookId, passage.chapter, verse);
 
   useEffect(() => {
     setQuick(annotation?.quickNote ?? "");
@@ -468,6 +501,18 @@ function VerseCard({
       </button>
     </section>
   );
+}
+
+function sourceFootnote(doc: BibleDoc, bookId: string, chapter: number, verse: number): Footnote | undefined {
+  const text = doc.notes?.[`${bookId}.${chapter}.${verse}`];
+  return text ? { ref: `${bookId}.${chapter}.${verse}`, text } : undefined;
+}
+
+function testamentLabel(testament: "OT" | "NT" | "DC" | undefined): string {
+  if (testament === "OT") return "Old Testament";
+  if (testament === "DC") return "Deuterocanon";
+  if (testament === "NT") return "New Testament";
+  return "";
 }
 
 export function PaneFrame({

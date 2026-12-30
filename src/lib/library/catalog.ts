@@ -1,11 +1,4 @@
-export type ResourceKind =
-  | "bible"
-  | "xrefs"
-  | "dictionary"
-  | "lexicon"
-  | "interlinear"
-  | "commentary"
-  | "sermons";
+export type ResourceKind = "bible" | "xrefs" | "lexicon" | "interlinear" | "commentary" | "standard";
 
 export type PermissionRequest = {
   publisher: string;
@@ -17,184 +10,124 @@ export type CatalogItem = {
   id: string;
   kind: ResourceKind;
   title: string;
+  abbr?: string;
   blurb: string;
   sizeLabel: string;
   license: string;
   source: string;
   file?: string;
+  /** Downloaded from the open source when the reader installs it. */
+  remote?: boolean;
   recommended?: boolean;
   syncable: boolean;
   permission?: PermissionRequest;
 };
 
+const hello = "Free Use Bible API (HelloAO), drawn from eBible and CrossWire public-domain modules";
+
 export const CATALOG: CatalogItem[] = [
-  {
-    id: "kjv",
-    kind: "bible",
-    title: "King James Version",
-    blurb: "The 1769 revision of the 1611 translation. Formal English, the classic study text.",
-    sizeLabel: "4.2 MB",
-    license: "Public domain",
-    source: "Text via the thiagobodruk/bible collection",
-    file: "/library/bibles/kjv.json",
-    recommended: true,
-    syncable: false,
-  },
-  {
-    id: "asv",
-    kind: "bible",
-    title: "American Standard Version",
-    blurb: "A 1901 revision that keeps the Lord as “Jehovah” and stays close to the Hebrew and Greek.",
-    sizeLabel: "4.2 MB",
-    license: "Public domain",
-    source: "Text via the thiagobodruk/bible collection",
-    file: "/library/bibles/asv.json",
-    syncable: false,
-  },
-  {
-    id: "web",
-    kind: "bible",
-    title: "World English Bible",
-    blurb: "A contemporary public-domain revision in modern English, useful beside the KJV.",
-    sizeLabel: "4.2 MB",
-    license: "Public domain",
-    source: "Text via the thiagobodruk/bible collection",
-    file: "/library/bibles/web.json",
-    recommended: true,
-    syncable: false,
-  },
+  bible("kjv", "King James Version", "KJV", "The 1769 revision of the 1611 translation.", "4.2 MB", "Text via the thiagobodruk/bible collection", "/library/bibles/kjv.json", true),
+  bible("asv", "American Standard Version", "ASV", "The 1901 revision, close to the Hebrew and Greek.", "4.2 MB", "Text via the thiagobodruk/bible collection", "/library/bibles/asv.json"),
+  bible("web", "World English Bible", "WEB", "A contemporary public-domain revision in modern English.", "4.2 MB", "Text via the thiagobodruk/bible collection", "/library/bibles/web.json", true),
+  remoteBible("ylt", "Young's Literal Translation", "YLT", "Robert Young’s 1862 rendering, kept close to Hebrew and Greek word order.", "6 MB"),
+  remoteBible("darby", "Darby Translation", "DBY", "J. N. Darby’s public-domain English translation.", "6 MB"),
+  remoteBible("geneva", "Geneva Bible (1599)", "GNV", "The English Bible of the Reformers, with the 1599 text.", "6 MB"),
+  remoteBible("dra", "Douay-Rheims", "DRA", "The 1899 American edition of the Douay-Rheims, including the deuterocanon.", "6 MB"),
+  remoteBible("webster", "Webster Bible", "WBT", "Noah Webster’s 1833 revision of the King James Version.", "6 MB"),
+  remoteBible("jps", "JPS Tanakh (1917)", "JPS", "The 1917 Jewish Publication Society translation of the Hebrew Bible.", "4 MB"),
+  remoteBible("leeser", "Leeser Tanakh", "Leeser", "Isaac Leeser’s 1853 English translation of the Hebrew Bible.", "4 MB"),
+  remoteBible("brenton", "Brenton’s Septuagint", "LXX", "Sir Lancelot Brenton’s 1851 English translation of the Greek Old Testament.", "4 MB"),
+  remoteBible("rv", "Revised Version", "RV", "The 1881–1885 British revision of the King James Version.", "6 MB"),
+  remoteBible("tyndale", "Tyndale New Testament", "TNT", "William Tyndale’s New Testament, the wellspring of English Bibles.", "1 MB"),
+  remoteBible("luther", "Lutherbibel (1912)", "LUTH", "The 1912 German Luther Bible.", "6 MB"),
+  remoteBible("segond", "Louis Segond (1910)", "LSG", "The 1910 French Louis Segond Bible.", "6 MB"),
+  remoteBible("ostervald", "Ostervald", "OST", "The French Ostervald Bible.", "6 MB"),
+  remoteBible("darbyfr", "Bible Darby", "JND", "Darby’s French translation.", "6 MB"),
+  remoteBible("rv1909", "Reina-Valera (1909)", "RVR09", "The 1909 Spanish Reina-Valera.", "6 MB"),
+  remoteBible("synodal", "Russian Synodal", "SYN", "The 1876 Russian Synodal Bible.", "6 MB"),
+  remoteBible("dutch", "Dutch Bible (1917)", "SV", "The 1917 Dutch Statenvertaling revision.", "6 MB"),
+  remoteBible("vulgate", "Clementine Vulgate", "VUL", "The 1598 Clementine Latin Vulgate.", "5 MB"),
+  remoteBible("sblgnt", "SBL Greek New Testament", "SBL", "The Society of Biblical Literature Greek New Testament, with its critical text.", "2 MB", "CC BY 4.0. Society of Biblical Literature.", "https://github.com/LogosBible/SBLGNT"),
+  remoteBible("tr", "Textus Receptus", "TR", "The traditional Greek New Testament behind the King James Version.", "2 MB"),
+  remoteBible("byz", "Byzantine Greek New Testament", "BYZ", "A Byzantine-priority Greek New Testament.", "2 MB"),
+  remoteBible("tisch", "Tischendorf Greek New Testament", "TIS", "Constantin von Tischendorf’s Greek New Testament.", "2 MB"),
+  remoteBible("lxxgr", "Greek Septuagint (Brenton)", "LXX", "The public-domain Greek Old Testament paired with Brenton’s edition. This is not the copyrighted Rahlfs text.", "4 MB"),
+  remoteBible("wlc", "Westminster Leningrad Codex", "WLC", "The public-domain Hebrew text of the Leningrad Codex.", "4 MB"),
+  remoteBible("salkinson", "Salkinson Hebrew New Testament", "SAL", "The 1886 Hebrew New Testament of Isaac Salkinson and C. D. Ginsburg.", "1 MB"),
   {
     id: "xrefs",
     kind: "xrefs",
     title: "Cross-references",
-    blurb: "The strongest links between verses, so a passage can be read with the rest of Scripture.",
+    blurb: "The strongest links between verses, drawn largely from the Treasury of Scripture Knowledge.",
     sizeLabel: "1.6 MB",
     license: "CC BY",
-    source: "OpenBible.info, drawing on the public-domain Treasury of Scripture Knowledge",
+    source: "OpenBible.info",
     file: "/library/xrefs.json",
     recommended: true,
     syncable: true,
   },
-  {
-    id: "commentary",
-    kind: "commentary",
-    title: "Scriptorium Study Notes",
-    blurb: "Original book introductions and close notes on Genesis, the Psalms, John, Romans, and other key passages.",
-    sizeLabel: "120 KB",
-    license: "Original notes, free to copy and adapt",
-    source: "Written for Scriptorium",
-    file: "/library/commentary.json",
-    recommended: true,
-    syncable: true,
-  },
-  {
-    id: "interlinear",
-    kind: "interlinear",
-    title: "Open Interlinear",
-    blurb: "Hebrew and Greek with transliteration, gloss, and Strong’s numbers for selected passages.",
-    sizeLabel: "40 KB",
-    license: "Masoretic Hebrew and Koine wording are public domain; glosses are original",
-    source: "Selected passages prepared for Scriptorium",
-    file: "/library/interlinear.json",
-    recommended: true,
-    syncable: true,
-  },
-  {
-    id: "lexicon",
-    kind: "lexicon",
-    title: "Concise Strong’s Lexicon",
-    blurb: "Greek and Hebrew lemmas keyed to Strong’s numbers, with short public-domain glosses.",
-    sizeLabel: "50 KB",
-    license: "Numbering and core glosses from Strong’s Concordance (public domain), condensed",
-    source: "Strong’s Concordance, condensed for Scriptorium",
-    file: "/library/lexicon.json",
-    recommended: true,
-    syncable: true,
-  },
-  {
-    id: "dictionary",
-    kind: "dictionary",
-    title: "Scriptorium Dictionary",
-    blurb: "Short articles on biblical words. Click a word in the Bible while this is open and synced.",
-    sizeLabel: "70 KB",
-    license: "Original articles, free to copy and adapt",
-    source: "Written for Scriptorium",
-    file: "/library/dictionary.json",
-    recommended: true,
-    syncable: true,
-  },
-  {
-    id: "sermons",
-    kind: "sermons",
-    title: "Scriptorium Homilies",
-    blurb: "Three original expository sermons with passage links that open on the Bible pane.",
-    sizeLabel: "30 KB",
-    license: "Original sermons, free to copy and adapt",
-    source: "Written for Scriptorium",
-    file: "/library/sermons.json",
-    syncable: true,
-  },
-  {
-    id: "esv",
-    kind: "bible",
-    title: "English Standard Version",
-    blurb: "A modern evangelical translation. The text is copyrighted and is not included.",
-    sizeLabel: "Permission",
-    license: "Copyright Crossway",
-    source: "Not bundled",
-    syncable: false,
-    permission: {
-      publisher: "Crossway",
-      email: "permissions@crossway.org",
-      url: "https://www.crossway.org/permissions/",
-    },
-  },
-  {
-    id: "niv",
-    kind: "bible",
-    title: "New International Version",
-    blurb: "Widely used modern English. Redistribution needs a license from Biblica.",
-    sizeLabel: "Permission",
-    license: "Copyright Biblica",
-    source: "Not bundled",
-    syncable: false,
-    permission: {
-      publisher: "Biblica",
-      email: "permissions@biblica.com",
-      url: "https://www.biblica.com/permissions/",
-    },
-  },
-  {
-    id: "nasb",
-    kind: "bible",
-    title: "New American Standard Bible",
-    blurb: "A formal modern translation. The Lockman Foundation handles permissions.",
-    sizeLabel: "Permission",
-    license: "Copyright Lockman Foundation",
-    source: "Not bundled",
-    syncable: false,
-    permission: {
-      publisher: "The Lockman Foundation",
-      email: "permissions@lockman.org",
-      url: "https://www.lockman.org/permission-to-quote/",
-    },
-  },
-  {
-    id: "nlt",
-    kind: "bible",
-    title: "New Living Translation",
-    blurb: "A thought-for-thought translation published by Tyndale House.",
-    sizeLabel: "Permission",
-    license: "Copyright Tyndale House",
-    source: "Not bundled",
-    syncable: false,
-    permission: {
-      publisher: "Tyndale House",
-      email: "permissions@tyndale.com",
-      url: "https://www.tyndale.com/permissions",
-    },
-  },
+  note("jfb", "Jamieson–Fausset–Brown", "A concise commentary on the whole Protestant Bible (1871).", "12 MB", true),
+  note("henry", "Matthew Henry", "Matthew Henry’s exposition. A large download.", "33 MB"),
+  note("gill", "John Gill", "John Gill’s verse-by-verse exposition. A very large download.", "48 MB"),
+  note("clarke", "Adam Clarke", "Adam Clarke’s commentary and critical notes.", "20 MB"),
+  note("keil", "Keil and Delitzsch", "Keil and Delitzsch on the Old Testament.", "15 MB"),
+  note("barnes", "Barnes’ Notes", "Albert Barnes on the New Testament.", "8 MB"),
+  note("calvin", "Calvin’s Commentaries", "John Calvin’s commentaries, in the public-domain English translation.", "15 MB"),
+  note("lightfoot", "John Lightfoot", "Lightfoot’s Hebrew and Talmudical exercitations on the Gospels.", "3 MB"),
+  note("luthernotes", "Luther on selected passages", "Martin Luther’s comments on selected passages.", "4 MB"),
+  note("peoples", "The People’s New Testament", "B. W. Johnson’s People’s New Testament.", "4 MB"),
+  note("genevanotes", "Geneva Bible notes", "The marginal notes of the 1599 Geneva Bible.", "3 MB"),
+  note("darbynotes", "Darby translation notes", "Notes that accompany Darby’s translation.", "2 MB"),
+  note("scofield", "Scofield notes (1917)", "The 1917 edition of the Scofield reference notes. Later Scofield editions are not included.", "4 MB"),
+  note("family", "Family Bible Notes", "The Family Bible notes published by the American Tract Society.", "3 MB"),
+  note("burkitt", "Burkitt’s Expository Notes", "William Burkitt’s notes on the New Testament.", "4 MB"),
+  note("abbott", "Abbott’s Illustrated New Testament", "Lyman Abbott’s illustrated notes on the New Testament.", "3 MB"),
+  note("catena", "Catena Aurea", "Thomas Aquinas’s gospel catena, in a public-domain English translation.", "6 MB"),
+  note("fourfold", "The Fourfold Gospel", "J. W. McGarvey’s harmony of the Gospels and notes on Acts.", "3 MB"),
+  note("tyndalenotes", "Tyndale Open Study Notes", "Study notes released by Tyndale House under CC BY-SA 4.0. Not the New Living Translation.", "4 MB", false, "CC BY-SA 4.0"),
+  line("tagnt", "Greek New Testament interlinear", "STEP Bible’s tagged Greek New Testament: Greek, transliteration, gloss, and Strong’s number. It follows the open passage. A large download.", "15 MB"),
+  line("tahot", "Hebrew Old Testament interlinear", "STEP Bible’s tagged Hebrew Old Testament. A large download.", "40 MB"),
+  lex("tbesg", "Brief Greek lexicon", "STEP Bible’s brief Greek lexicon, keyed to Strong’s numbers and based on Abbott-Smith.", "5 MB", true),
+  lex("tbesh", "Brief Hebrew lexicon", "STEP Bible’s brief Hebrew lexicon, keyed to Strong’s numbers.", "4 MB"),
+  lex("lsj", "Liddell–Scott–Jones", "STEP Bible’s formatted LSJ for biblical Greek. A large download.", "30 MB"),
+  pack("creeds-ancient", "Ancient creeds", "The Apostles’, Nicene, and Athanasian Creeds, Chalcedon, and a few early rules of faith.", "40 KB", true),
+  pack("westminster", "Westminster Standards", "The Westminster Confession and the Larger and Shorter Catechisms.", "200 KB"),
+  pack("three-forms", "Three Forms of Unity", "The Belgic Confession, the Heidelberg Catechism, and the Canons of Dort.", "150 KB"),
+  pack("baptist-standards", "Baptist standards", "The 1689 London Baptist Confession, Keach’s Catechism, and the Abstract of Principles.", "120 KB"),
+  pack("reformation-confessions", "Reformation confessions", "Scots, both Helvetic confessions, Basel, the French Confession, Berne, and Zwingli’s articles.", "250 KB"),
+  locked("esv", "English Standard Version", "A modern evangelical translation. The text is copyrighted and is not included.", "Copyright Crossway", "Crossway", "permissions@crossway.org", "https://www.crossway.org/permissions/"),
+  locked("niv", "New International Version", "Widely used modern English. Redistribution needs a license from Biblica.", "Copyright Biblica", "Biblica", "permissions@biblica.com", "https://www.biblica.com/permissions/"),
+  locked("nasb", "New American Standard Bible", "A formal modern translation. The Lockman Foundation handles permissions.", "Copyright Lockman Foundation", "The Lockman Foundation", "permissions@lockman.org", "https://www.lockman.org/permission-to-quote/"),
+  locked("nlt", "New Living Translation", "A thought-for-thought translation published by Tyndale House.", "Copyright Tyndale House", "Tyndale House", "permissions@tyndale.com", "https://www.tyndale.com/permissions"),
 ];
+
+function bible(id: string, title: string, abbr: string, blurb: string, sizeLabel: string, source: string, file: string, recommended = false): CatalogItem {
+  return { id, kind: "bible", title, abbr, blurb, sizeLabel, license: "Public domain", source, file, recommended, syncable: false };
+}
+
+function remoteBible(id: string, title: string, abbr: string, blurb: string, sizeLabel: string, license = "Public domain", source = hello): CatalogItem {
+  return { id, kind: "bible", title, abbr, blurb, sizeLabel, license, source, remote: true, syncable: false };
+}
+
+function note(id: string, title: string, blurb: string, sizeLabel: string, recommended = false, license = "Public domain"): CatalogItem {
+  return { id, kind: "commentary", title, blurb, sizeLabel, license, source: hello, remote: true, recommended, syncable: true };
+}
+
+function line(id: string, title: string, blurb: string, sizeLabel: string, recommended = false): CatalogItem {
+  return { id, kind: "interlinear", title, blurb, sizeLabel, license: "CC BY 4.0", source: "STEP Bible / Tyndale House, Cambridge", remote: true, recommended, syncable: true };
+}
+
+function lex(id: string, title: string, blurb: string, sizeLabel: string, recommended = false): CatalogItem {
+  return { id, kind: "lexicon", title, blurb, sizeLabel, license: "CC BY 4.0", source: "STEP Bible / Tyndale House, Cambridge", remote: true, recommended, syncable: true };
+}
+
+function pack(id: string, title: string, blurb: string, sizeLabel: string, recommended = false): CatalogItem {
+  return { id, kind: "standard", title, blurb, sizeLabel, license: "Public domain", source: "https://github.com/NonlinearFruit/Creeds.json", remote: true, recommended, syncable: false };
+}
+
+function locked(id: string, title: string, blurb: string, license: string, publisher: string, email: string, url: string): CatalogItem {
+  return { id, kind: "bible", title, blurb, sizeLabel: "Permission", license, source: "Not bundled", syncable: false, permission: { publisher, email, url } };
+}
 
 export function catalogItem(id: string): CatalogItem | undefined {
   return CATALOG.find((item) => item.id === id);
@@ -206,7 +139,7 @@ export function isBibleItem(id: string): boolean {
 
 export function permissionMailto(item: CatalogItem): string {
   const permission = item.permission;
-  if (!permission) return item.permission ? "" : "";
+  if (!permission) return "";
   const subject = `Permission request: ${item.title} in the Scriptorium study app`;
   const body = [
     `Hello ${permission.publisher} permissions team,`,
