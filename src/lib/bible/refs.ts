@@ -18,7 +18,7 @@ const aliasSource = BOOKS.flatMap((book) => book.aliases)
   .join("|");
 
 const REF_RE = new RegExp(
-  `\\b(${aliasSource})\\.?\\s+(\\d{1,3})(?:\\s*[:.]\\s*(\\d{1,3})(?:\\s*[–—]\\s*(\\d{1,3}))?)?`,
+  `\\b(${aliasSource})\\.?\\s+(\\d{1,3})(?:\\s*[:.]\\s*(\\d{1,3})(?:\\s*[-–—]\\s*(\\d{1,3}))?)?`,
   "gi",
 );
 
