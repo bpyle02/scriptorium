@@ -1,0 +1,500 @@
+import { create } from "zustand";
+import { bookById } from "@/lib/bible/canon";
+import type { ScriptureRef } from "@/lib/bible/refs";
+import { catalogItem, isBibleItem } from "@/lib/library/catalog";
+import {
+  annotationId,
+  deleteAnnotation,
+  deleteBlob,
+  deleteNote,
+  getAllAnnotations,
+  getAllNotes,
+  getBlob,
+  kvGet,
+  kvSet,
+  putAnnotation,
+  putBlob,
+  putNote,
+  requestDurableStorage,
+  storageAvailable,
+  type Annotation,
+  type HighlightColor,
+  type Note,
+  type NoteKind,
+} from "@/lib/storage/idb";
+
+export type Passage = {
+  version: string;
+  bookId: string;
+  chapter: number;
+  verse?: number;
+  verseEnd?: number;
+};
+
+export type PhonePane = "bible" | "study" | "notes";
+export type Scale = "compact" | "reading" | "pulpit";
+export type ThemeName = "parchment" | "ink";
+
+type GoOpts = { record?: boolean; focusBible?: boolean };
+
+type Prefs = {
+  passage: Passage;
+  history: Passage[];
+  studySync: boolean;
+  notesSync: boolean;
+  activeResource: string | null;
+  activeNoteId: string | null;
+  phonePane: PhonePane;
+  tabletSecondary: "study" | "notes";
+  theme: ThemeName;
+  scale: Scale;
+  editorMode: "edit" | "read";
+  libraryOpen: boolean;
+};
+
+const PREFS_KEY = "scriptorium-desk";
+
+const defaultPassage = (): Passage => ({ version: "kjv", bookId: "jhn", chapter: 1, verse: 1 });
+
+function readPrefs(): Partial<Prefs> {
+  if (typeof localStorage === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Partial<Prefs>;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writePrefs(prefs: Prefs) {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    /* the notes themselves still live in IndexedDB */
+  }
+}
+
+function samePlace(a: Passage, b: Passage): boolean {
+  return (
+    a.version === b.version &&
+    a.bookId === b.bookId &&
+    a.chapter === b.chapter &&
+    a.verse === b.verse &&
+    a.verseEnd === b.verseEnd
+  );
+}
+
+function clampPassage(next: Passage): Passage {
+  const book = bookById(next.bookId) ?? bookById("jhn");
+  const bookId = book?.id ?? "jhn";
+  const chapters = book?.chapters ?? 1;
+  const chapter = Math.min(Math.max(1, next.chapter || 1), chapters);
+  const verse = next.verse && next.verse > 0 ? next.verse : undefined;
+  const verseEnd = next.verseEnd && verse && next.verseEnd > verse ? next.verseEnd : undefined;
+  return { version: next.version || "kjv", bookId, chapter, verse, verseEnd };
+}
+
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingNote: Note | null = null;
+
+export type DeskState = Prefs & {
+  booted: boolean;
+  memoryOk: boolean;
+  installed: string[];
+  notes: Note[];
+  annotations: Record<string, Annotation>;
+  saveState: "saved" | "saving";
+  lookup: string | null;
+  settingsOpen: boolean;
+  boot: () => Promise<void>;
+  installResource: (id: string) => Promise<void>;
+  removeResource: (id: string) => Promise<void>;
+  goTo: (next: Passage, opts?: GoOpts) => void;
+  openScripture: (ref: ScriptureRef) => void;
+  back: () => void;
+  setStudySync: (value: boolean) => void;
+  setNotesSync: (value: boolean) => void;
+  setActiveResource: (id: string) => void;
+  setPhonePane: (pane: PhonePane) => void;
+  setTabletSecondary: (pane: "study" | "notes") => void;
+  setTheme: (theme: ThemeName) => void;
+  setScale: (scale: Scale) => void;
+  setEditorMode: (mode: "edit" | "read") => void;
+  setLookup: (word: string | null) => void;
+  setLibraryOpen: (open: boolean) => void;
+  setSettingsOpen: (open: boolean) => void;
+  setActiveNote: (id: string | null) => void;
+  createNote: (kind: NoteKind, seed?: Partial<Note>) => Promise<void>;
+  queueNote: (note: Note) => void;
+  flushNotes: () => Promise<void>;
+  removeNote: (id: string) => Promise<void>;
+  importNotes: (notes: Note[]) => Promise<void>;
+  patchAnnotation: (
+    version: string,
+    bookId: string,
+    chapter: number,
+    verse: number,
+    patch: Partial<Pick<Annotation, "highlight" | "underline" | "bookmark" | "quickNote">>,
+  ) => Promise<void>;
+};
+
+function prefsOf(state: DeskState): Prefs {
+  return {
+    passage: state.passage,
+    history: state.history,
+    studySync: state.studySync,
+    notesSync: state.notesSync,
+    activeResource: state.activeResource,
+    activeNoteId: state.activeNoteId,
+    phonePane: state.phonePane,
+    tabletSecondary: state.tabletSecondary,
+    theme: state.theme,
+    scale: state.scale,
+    editorMode: state.editorMode,
+    libraryOpen: state.libraryOpen,
+  };
+}
+
+function persist(state: DeskState) {
+  if (!state.booted) return;
+  writePrefs(prefsOf(state));
+  if (typeof document !== "undefined") {
+    document.documentElement.dataset.theme = state.theme;
+    document.documentElement.dataset.scale = state.scale;
+  }
+}
+
+export const useDesk = create<DeskState>((set, get) => ({
+  booted: false,
+  memoryOk: true,
+  installed: [],
+  notes: [],
+  annotations: {},
+  saveState: "saved",
+  lookup: null,
+  libraryOpen: false,
+  settingsOpen: false,
+  passage: defaultPassage(),
+  history: [],
+  studySync: true,
+  notesSync: true,
+  activeResource: null,
+  activeNoteId: null,
+  phonePane: "bible",
+  tabletSecondary: "study",
+  theme: "parchment",
+  scale: "reading",
+  editorMode: "edit",
+
+  boot: async () => {
+    if (get().booted) return;
+    const memoryOk = await storageAvailable();
+    if (memoryOk) await requestDurableStorage();
+    const installed = (await kvGet<string[]>("installed")) ?? [];
+    const notes = (await getAllNotes()).map((note) => ({
+      ...note,
+      sections: note.sections ?? [],
+      body: note.body ?? "",
+    }));
+    notes.sort((a, b) => b.updatedAt - a.updatedAt);
+    const annotations: Record<string, Annotation> = {};
+    for (const annotation of await getAllAnnotations()) annotations[annotation.id] = annotation;
+    const saved = readPrefs();
+    const bibles = installed.filter((id) => isBibleItem(id));
+    let passage = clampPassage(saved.passage ?? defaultPassage());
+    if (bibles.length && !bibles.includes(passage.version)) {
+      passage = { ...passage, version: bibles[0] ?? "kjv" };
+    }
+    const studyIds = installed.filter((id) => catalogItem(id) && !isBibleItem(id) && !catalogItem(id)?.permission);
+    let activeResource = saved.activeResource ?? null;
+    if (activeResource && !studyIds.includes(activeResource)) activeResource = null;
+    if (!activeResource) {
+      activeResource = studyIds.includes("commentary") ? "commentary" : (studyIds[0] ?? null);
+    }
+    const next: Partial<DeskState> = {
+      booted: true,
+      memoryOk,
+      installed,
+      notes,
+      annotations,
+      passage,
+      history: saved.history ?? [],
+      studySync: saved.studySync ?? true,
+      notesSync: saved.notesSync ?? true,
+      activeResource,
+      activeNoteId: notes.some((note) => note.id === saved.activeNoteId) ? (saved.activeNoteId ?? null) : null,
+      phonePane: saved.phonePane ?? "bible",
+      tabletSecondary: saved.tabletSecondary ?? "study",
+      theme: saved.theme ?? "parchment",
+      scale: saved.scale ?? "reading",
+      editorMode: saved.editorMode ?? "edit",
+    libraryOpen: bibles.length ? (saved.libraryOpen ?? false) : true,
+    };
+    set(next as DeskState);
+    persist(get());
+  },
+
+  installResource: async (id) => {
+    const item = catalogItem(id);
+    if (!item?.file) throw new Error("This resource cannot be downloaded.");
+    const response = await fetch(item.file);
+    if (!response.ok) throw new Error("The download did not complete.");
+    const data: unknown = await response.json();
+    await putBlob(id, data);
+    const installed = [...new Set([...get().installed, id])];
+    await kvSet("installed", installed);
+    await requestDurableStorage();
+    const patch: Partial<DeskState> = { installed };
+    if (item.kind !== "bible" && (!get().activeResource || item.id === "commentary")) {
+      patch.activeResource = id;
+    }
+    if (item.kind === "bible" && !get().installed.some((installedId) => isBibleItem(installedId))) {
+      patch.passage = { ...get().passage, version: id };
+    }
+    set(patch);
+    persist(get());
+  },
+
+  removeResource: async (id) => {
+    await deleteBlob(id);
+    const installed = get().installed.filter((item) => item !== id);
+    await kvSet("installed", installed);
+    const patch: Partial<DeskState> = { installed };
+    if (get().activeResource === id) {
+      const studyIds = installed.filter((item) => !isBibleItem(item));
+      patch.activeResource = studyIds[0] ?? null;
+    }
+    if (get().passage.version === id) {
+      const nextBible = installed.find((item) => isBibleItem(item));
+      if (nextBible) patch.passage = { ...get().passage, version: nextBible };
+    }
+    set(patch);
+    persist(get());
+  },
+
+  goTo: (next, opts) => {
+    const passage = clampPassage(next);
+    const current = get().passage;
+    if (opts?.record && !samePlace(current, passage)) {
+      set({
+        history: [...get().history, current].slice(-40),
+        passage,
+        phonePane: opts.focusBible ? "bible" : get().phonePane,
+      });
+    } else {
+      set({
+        passage,
+        phonePane: opts?.focusBible ? "bible" : get().phonePane,
+      });
+    }
+    persist(get());
+  },
+
+  openScripture: (ref) => {
+    const current = get().passage;
+    get().goTo(
+      {
+        version: current.version,
+        bookId: ref.bookId,
+        chapter: ref.chapter,
+        verse: ref.verse,
+        verseEnd: ref.verseEnd,
+      },
+      { record: true, focusBible: true },
+    );
+  },
+
+  back: () => {
+    const history = [...get().history];
+    const previous = history.pop();
+    if (!previous) return;
+    set({ history, passage: previous, phonePane: "bible" });
+    persist(get());
+  },
+
+  setStudySync: (studySync) => {
+    set({ studySync });
+    persist(get());
+  },
+  setNotesSync: (notesSync) => {
+    set({ notesSync });
+    persist(get());
+  },
+  setActiveResource: (activeResource) => {
+    set({ activeResource });
+    persist(get());
+  },
+  setPhonePane: (phonePane) => {
+    set({ phonePane });
+    persist(get());
+  },
+  setTabletSecondary: (tabletSecondary) => {
+    set({ tabletSecondary });
+    persist(get());
+  },
+  setTheme: (theme) => {
+    set({ theme });
+    persist(get());
+  },
+  setScale: (scale) => {
+    set({ scale });
+    persist(get());
+  },
+  setEditorMode: (editorMode) => {
+    set({ editorMode });
+    persist(get());
+  },
+  setLookup: (lookup) => set({ lookup }),
+  setLibraryOpen: (libraryOpen) => {
+    set({ libraryOpen });
+    persist(get());
+  },
+  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+  setActiveNote: (activeNoteId) => {
+    set({ activeNoteId, phonePane: activeNoteId ? "notes" : get().phonePane });
+    persist(get());
+  },
+
+  createNote: async (kind, seed) => {
+    await get().flushNotes();
+    const passage = get().passage;
+    const now = Date.now();
+    const titles: Record<NoteKind, string> = {
+      quick: "Quick note",
+      sermon: "Untitled sermon",
+      commentary: "Untitled commentary",
+    };
+    const note: Note = {
+      id: crypto.randomUUID(),
+      kind,
+      title: seed?.title || titles[kind],
+      body: seed?.body ?? "",
+      sections: seed?.sections ?? [],
+      anchorBookId: seed?.anchorBookId ?? passage.bookId,
+      anchorChapter: seed?.anchorChapter ?? passage.chapter,
+      anchorVerse: seed?.anchorVerse === undefined ? (passage.verse ?? null) : seed.anchorVerse,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await putNote(note);
+    await requestDurableStorage();
+    set({ notes: [note, ...get().notes], activeNoteId: note.id, phonePane: "notes", editorMode: "edit" });
+    persist(get());
+  },
+
+  queueNote: (note) => {
+    const next = { ...note, updatedAt: Date.now() };
+    if (pendingNote && pendingNote.id !== next.id) {
+      void putNote(pendingNote);
+    }
+    pendingNote = next;
+    set({
+      saveState: "saving",
+      notes: [next, ...get().notes.filter((item) => item.id !== next.id)],
+    });
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      void get().flushNotes();
+    }, 400);
+  },
+
+  flushNotes: async () => {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    const note = pendingNote;
+    pendingNote = null;
+    if (!note) {
+      set({ saveState: "saved" });
+      return;
+    }
+    await putNote(note);
+    await requestDurableStorage();
+    set({ saveState: "saved" });
+  },
+
+  removeNote: async (id) => {
+    if (pendingNote?.id === id) pendingNote = null;
+    await deleteNote(id);
+    const notes = get().notes.filter((note) => note.id !== id);
+    set({
+      notes,
+      activeNoteId: get().activeNoteId === id ? (notes[0]?.id ?? null) : get().activeNoteId,
+    });
+    persist(get());
+  },
+
+  importNotes: async (incoming) => {
+    const existing = new Set(get().notes.map((note) => note.id));
+    const notes = [...get().notes];
+    for (const raw of incoming) {
+      if (!raw || typeof raw.id !== "string" || !raw.kind) continue;
+      const note: Note = {
+        ...raw,
+        body: raw.body ?? "",
+        sections: raw.sections ?? [],
+        title: raw.title || "Imported note",
+        createdAt: raw.createdAt || Date.now(),
+        updatedAt: raw.updatedAt || Date.now(),
+      };
+      await putNote(note);
+      if (existing.has(note.id)) {
+        const index = notes.findIndex((item) => item.id === note.id);
+        if (index >= 0) notes[index] = note;
+      } else {
+        notes.unshift(note);
+        existing.add(note.id);
+      }
+    }
+    notes.sort((a, b) => b.updatedAt - a.updatedAt);
+    set({ notes });
+  },
+
+  patchAnnotation: async (version, bookId, chapter, verse, patch) => {
+    const id = annotationId(version, bookId, chapter, verse);
+    const prev = get().annotations[id];
+    const next: Annotation = {
+      id,
+      version,
+      bookId,
+      chapter,
+      verse,
+      highlight: prev?.highlight ?? null,
+      underline: prev?.underline ?? false,
+      bookmark: prev?.bookmark ?? false,
+      quickNote: prev?.quickNote ?? "",
+      updatedAt: Date.now(),
+      ...patch,
+    };
+    const annotations = { ...get().annotations };
+    const empty = !next.highlight && !next.underline && !next.bookmark && !next.quickNote.trim();
+    if (empty) {
+      delete annotations[id];
+      await deleteAnnotation(id);
+    } else {
+      annotations[id] = next;
+      await putAnnotation(next);
+      await requestDurableStorage();
+    }
+    set({ annotations });
+  },
+}));
+
+export async function loadInstalled<T>(id: string): Promise<T | undefined> {
+  return getBlob<T>(id);
+}
+
+export function useAnnotation(
+  version: string,
+  bookId: string,
+  chapter: number,
+  verse: number,
+): Annotation | undefined {
+  const id = annotationId(version, bookId, chapter, verse);
+  return useDesk((state) => state.annotations[id]);
+}
+
+export type { Annotation, HighlightColor, Note, NoteKind };
