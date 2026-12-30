@@ -1,0 +1,32 @@
+{
+  "public/og.jpg": [
+    "public__og.jpg.00.b64",
+    "public__og.jpg.01.b64",
+    "public__og.jpg.02.b64",
+    "public__og.jpg.03.b64",
+    "public__og.jpg.04.b64",
+    "public__og.jpg.05.b64",
+    "public__og.jpg.06.b64"
+  ],
+  "public/__grok/icon-180.png": [
+    "public____grok__icon-180.png.00.b64"
+  ],
+  "public/__grok/install/assets/homescreen/ob-ipad.png": [
+    "public____grok__install__assets__homescreen__ob-ipad.png.00.b64",
+    "public____grok__install__assets__homescreen__ob-ipad.png.01.b64",
+    "public____grok__install__assets__homescreen__ob-ipad.png.02.b64",
+    "public____grok__install__assets__homescreen__ob-ipad.png.03.b64",
+    "public____grok__install__assets__homescreen__ob-ipad.png.04.b64",
+    "public____grok__install__assets__homescreen__ob-ipad.png.05.b64",
+    "public____grok__install__assets__homescreen__ob-ipad.png.06.b64"
+  ],
+  "public/__grok/install/assets/homescreen/ob-phone.png": [
+    "public____grok__install__assets__homescreen__ob-phone.png.00.b64",
+    "public____grok__install__assets__homescreen__ob-phone.png.01.b64",
+    "public____grok__install__assets__homescreen__ob-phone.png.02.b64",
+    "public____grok__install__assets__homescreen__ob-phone.png.03.b64",
+    "public____grok__install__assets__homescreen__ob-phone.png.04.b64",
+    "public____grok__install__assets__homescreen__ob-phone.png.05.b64",
+    "public____grok__install__assets__homescreen__ob-phone.png.06.b64"
+  ]
+}
