@@ -26,6 +26,29 @@ export type CatalogItem = {
 
 const hello = "Free Use Bible API (HelloAO), drawn from eBible and CrossWire public-domain modules";
 
+const LANGUAGES: Record<string, string> = {
+  luther: "German",
+  segond: "French",
+  ostervald: "French",
+  darbyfr: "French",
+  rv1909: "Spanish",
+  synodal: "Russian",
+  dutch: "Dutch",
+  vulgate: "Latin",
+  sblgnt: "Greek",
+  tr: "Greek",
+  byz: "Greek",
+  tisch: "Greek",
+  lxxgr: "Greek",
+  tagnt: "Greek",
+  tbesg: "Greek",
+  lsj: "Greek",
+  wlc: "Hebrew",
+  salkinson: "Hebrew",
+  tahot: "Hebrew",
+  tbesh: "Hebrew",
+};
+
 export const CATALOG: CatalogItem[] = [
   bible("kjv", "King James Version", "KJV", "The 1769 revision of the 1611 translation.", "4.2 MB", "Text via the thiagobodruk/bible collection", "/library/bibles/kjv.json", true),
   bible("asv", "American Standard Version", "ASV", "The 1901 revision, close to the Hebrew and Greek.", "4.2 MB", "Text via the thiagobodruk/bible collection", "/library/bibles/asv.json"),
@@ -103,29 +126,6 @@ export const CATALOG: CatalogItem[] = [
   locked("nasb", "New American Standard Bible", "A formal modern translation. The Lockman Foundation handles permissions.", "Copyright Lockman Foundation", "The Lockman Foundation", "permissions@lockman.org", "https://www.lockman.org/permission-to-quote/"),
   locked("nlt", "New Living Translation", "A thought-for-thought translation published by Tyndale House.", "Copyright Tyndale House", "Tyndale House", "permissions@tyndale.com", "https://www.tyndale.com/permissions"),
 ];
-
-const LANGUAGES: Record<string, string> = {
-  luther: "German",
-  segond: "French",
-  ostervald: "French",
-  darbyfr: "French",
-  rv1909: "Spanish",
-  synodal: "Russian",
-  dutch: "Dutch",
-  vulgate: "Latin",
-  sblgnt: "Greek",
-  tr: "Greek",
-  byz: "Greek",
-  tisch: "Greek",
-  lxxgr: "Greek",
-  tagnt: "Greek",
-  tbesg: "Greek",
-  lsj: "Greek",
-  wlc: "Hebrew",
-  salkinson: "Hebrew",
-  tahot: "Hebrew",
-  tbesh: "Hebrew",
-};
 
 function spoken(id: string): string {
   return LANGUAGES[id] ?? "English";
