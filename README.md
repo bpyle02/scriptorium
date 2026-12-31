@@ -17,7 +17,7 @@ Bundled with the app, and rebuilt by `scripts/prepare-library.mjs` when missing:
 
 Downloaded on request, and not committed here:
 
-- Other public-domain Bibles (Young, Darby, Geneva 1599, Douay-Rheims, Webster, JPS 1917, Brenton’s Septuagint, Luther 1912, Louis Segond, Reina-Valera 1909, the Clementine Vulgate, the Westminster Leningrad Codex, and others) from the [Free Use Bible API](https://bible.helloao.org/)
+- Other public-domain Bibles (Berean Standard Bible, Young, Darby, Geneva 1599, Douay-Rheims, Webster, JPS 1917, Brenton’s Septuagint, Luther 1912, Louis Segond, Reina-Valera 1909, the Clementine Vulgate, the Westminster Leningrad Codex, and others) from the [Free Use Bible API](https://bible.helloao.org/). The Berean Standard Bible text was dedicated to the public domain on April 30, 2023.
 - Public-domain commentaries from the same API, including Jamieson–Fausset–Brown, Matthew Henry, John Gill, Adam Clarke, Keil and Delitzsch, Barnes, and Calvin
 - The [SBL Greek New Testament](https://github.com/LogosBible/SBLGNT) (CC BY 4.0)
 - Greek and Hebrew interlinears and lexicons from [STEP Bible](https://github.com/STEPBible/STEPBible-Data) (CC BY 4.0)

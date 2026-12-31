@@ -1,8 +1,9 @@
 import { create } from "zustand";
 import { bookById } from "@/lib/bible/canon";
-import type { ScriptureRef } from "@/lib/bible/refs";
+import { formatRef, type ScriptureRef } from "@/lib/bible/refs";
 import { catalogItem, isBibleItem } from "@/lib/library/catalog";
 import { acquireResource } from "@/lib/library/acquire";
+import { uid } from "@/lib/utils";
 import {
   annotationId,
   deleteAnnotation,
@@ -30,6 +31,14 @@ export type Passage = {
   chapter: number;
   verse?: number;
   verseEnd?: number;
+};
+
+export type WordTarget = {
+  bookId: string;
+  chapter: number;
+  verse: number;
+  word: string;
+  occurrence: number;
 };
 
 export type PhonePane = "bible" | "study" | "notes";
@@ -115,6 +124,7 @@ export type DeskState = Prefs & {
   annotations: Record<string, Annotation>;
   saveState: "saved" | "saving";
   lookup: string | null;
+  lookupAt: WordTarget | null;
   settingsOpen: boolean;
   boot: () => Promise<void>;
   installResource: (id: string, onStatus?: (message: string) => void) => Promise<void>;
@@ -131,10 +141,13 @@ export type DeskState = Prefs & {
   setScale: (scale: Scale) => void;
   setEditorMode: (mode: "edit" | "read") => void;
   setLookup: (word: string | null) => void;
+  inspectWord: (bookId: string, chapter: number, verse: number, word: string, occurrence: number) => void;
   setLibraryOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
   setActiveNote: (id: string | null) => void;
-  createNote: (kind: NoteKind, seed?: Partial<Note>) => Promise<void>;
+  createNote: (kind: NoteKind, seed?: Partial<Note> & { focus?: boolean }) => Promise<void>;
+  upsertQuickNote: (body: string, verse?: number) => void;
+  focusQuickNote: (body: string, verse?: number) => void;
   queueNote: (note: Note) => void;
   flushNotes: () => Promise<void>;
   removeNote: (id: string) => Promise<void>;
@@ -182,6 +195,7 @@ export const useDesk = create<DeskState>((set, get) => ({
   annotations: {},
   saveState: "saved",
   lookup: null,
+  lookupAt: null,
   libraryOpen: false,
   settingsOpen: false,
   passage: defaultPassage(),
@@ -352,18 +366,48 @@ export const useDesk = create<DeskState>((set, get) => ({
     persist(get());
   },
   setLookup: (lookup) => set({ lookup }),
+  inspectWord: (bookId, chapter, verse, word, occurrence) => {
+    const installed = get().installed;
+    const version = get().passage.version;
+    const hebrewText = version === "wlc" || version === "salkinson";
+    const testament = bookById(bookId)?.testament;
+    const prefer = hebrewText || testament !== "NT" ? "tahot" : "tagnt";
+    const other = prefer === "tagnt" ? "tahot" : "tagnt";
+    const chosen = installed.includes(prefer) ? prefer : installed.includes(other) ? other : null;
+    const passage = clampPassage({ ...get().passage, bookId, chapter, verse, verseEnd: undefined });
+    set({
+      passage,
+      lookup: word,
+      lookupAt: {
+        bookId: passage.bookId,
+        chapter: passage.chapter,
+        verse: passage.verse ?? verse,
+        word,
+        occurrence,
+      },
+      studySync: true,
+      phonePane: "study",
+      tabletSecondary: "study",
+      ...(chosen ? { activeResource: chosen } : {}),
+    });
+    persist(get());
+  },
   setLibraryOpen: (libraryOpen) => {
     set({ libraryOpen });
     persist(get());
   },
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   setActiveNote: (activeNoteId) => {
-    set({ activeNoteId, phonePane: activeNoteId ? "notes" : get().phonePane });
+    set({
+      activeNoteId,
+      phonePane: activeNoteId ? "notes" : get().phonePane,
+      tabletSecondary: activeNoteId ? "notes" : get().tabletSecondary,
+    });
     persist(get());
   },
 
   createNote: async (kind, seed) => {
-    await get().flushNotes();
+    const focus = seed?.focus !== false;
     const passage = get().passage;
     const now = Date.now();
     const titles: Record<NoteKind, string> = {
@@ -372,7 +416,7 @@ export const useDesk = create<DeskState>((set, get) => ({
       commentary: "Untitled commentary",
     };
     const note: Note = {
-      id: crypto.randomUUID(),
+      id: uid(),
       kind,
       title: seed?.title || titles[kind],
       body: seed?.body ?? "",
@@ -383,9 +427,61 @@ export const useDesk = create<DeskState>((set, get) => ({
       createdAt: now,
       updatedAt: now,
     };
-    await putNote(note);
-    await requestDurableStorage();
-    set({ notes: [note, ...get().notes], activeNoteId: note.id, phonePane: "notes", editorMode: "edit" });
+    get().queueNote(note);
+    set({
+      activeNoteId: focus ? note.id : get().activeNoteId,
+      phonePane: focus ? "notes" : get().phonePane,
+      tabletSecondary: focus ? "notes" : get().tabletSecondary,
+      editorMode: "edit",
+    });
+    persist(get());
+  },
+
+  upsertQuickNote: (body, verse) => {
+    const passage = get().passage;
+    const target = verse ?? passage.verse;
+    if (!target) return;
+    const existing = get().notes.find(
+      (note) =>
+        note.kind === "quick" &&
+        note.anchorBookId === passage.bookId &&
+        note.anchorChapter === passage.chapter &&
+        note.anchorVerse === target,
+    );
+    if (existing) {
+      if (existing.body === body) return;
+      get().queueNote({ ...existing, body });
+      return;
+    }
+    if (!body.trim()) return;
+    const now = Date.now();
+    get().queueNote({
+      id: uid(),
+      kind: "quick",
+      title: formatRef({ bookId: passage.bookId, chapter: passage.chapter, verse: target }, "short"),
+      body,
+      sections: [],
+      anchorBookId: passage.bookId,
+      anchorChapter: passage.chapter,
+      anchorVerse: target,
+      createdAt: now,
+      updatedAt: now,
+    });
+  },
+
+  focusQuickNote: (body, verse) => {
+    const passage = get().passage;
+    const target = verse ?? passage.verse;
+    get().upsertQuickNote(body, target);
+    const note = get().notes.find(
+      (item) =>
+        item.kind === "quick" &&
+        item.anchorBookId === passage.bookId &&
+        item.anchorChapter === passage.chapter &&
+        item.anchorVerse === target,
+    );
+    if (!note) return;
+    set({ activeNoteId: note.id, phonePane: "notes", tabletSecondary: "notes", editorMode: "edit" });
     persist(get());
   },
 
@@ -476,15 +572,18 @@ export const useDesk = create<DeskState>((set, get) => ({
     };
     const annotations = { ...get().annotations };
     const empty = !next.highlight && !next.underline && !next.bookmark && !next.quickNote.trim();
-    if (empty) {
-      delete annotations[id];
-      await deleteAnnotation(id);
-    } else {
-      annotations[id] = next;
-      await putAnnotation(next);
-      await requestDurableStorage();
-    }
+    if (empty) delete annotations[id];
+    else annotations[id] = next;
     set({ annotations });
+    try {
+      if (empty) await deleteAnnotation(id);
+      else {
+        await putAnnotation(next);
+        await requestDurableStorage();
+      }
+    } catch {
+      // The mark stays in memory for this session even if durable storage rejects the write.
+    }
   },
 }));
 

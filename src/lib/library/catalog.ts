@@ -18,6 +18,7 @@ export type CatalogItem = {
   file?: string;
   /** Downloaded from the open source when the reader installs it. */
   remote?: boolean;
+  language: string;
   recommended?: boolean;
   syncable: boolean;
   permission?: PermissionRequest;
@@ -29,6 +30,7 @@ export const CATALOG: CatalogItem[] = [
   bible("kjv", "King James Version", "KJV", "The 1769 revision of the 1611 translation.", "4.2 MB", "Text via the thiagobodruk/bible collection", "/library/bibles/kjv.json", true),
   bible("asv", "American Standard Version", "ASV", "The 1901 revision, close to the Hebrew and Greek.", "4.2 MB", "Text via the thiagobodruk/bible collection", "/library/bibles/asv.json"),
   bible("web", "World English Bible", "WEB", "A contemporary public-domain revision in modern English.", "4.2 MB", "Text via the thiagobodruk/bible collection", "/library/bibles/web.json", true),
+  remoteBible("bsb", "Berean Standard Bible", "BSB", "A modern English translation. The Berean Bible text was dedicated to the public domain on April 30, 2023.", "6 MB"),
   remoteBible("ylt", "Young's Literal Translation", "YLT", "Robert Young’s 1862 rendering, kept close to Hebrew and Greek word order.", "6 MB"),
   remoteBible("darby", "Darby Translation", "DBY", "J. N. Darby’s public-domain English translation.", "6 MB"),
   remoteBible("geneva", "Geneva Bible (1599)", "GNV", "The English Bible of the Reformers, with the 1599 text.", "6 MB"),
@@ -65,6 +67,7 @@ export const CATALOG: CatalogItem[] = [
     file: "/library/xrefs.json",
     recommended: true,
     syncable: true,
+    language: "English",
   },
   note("jfb", "Jamieson–Fausset–Brown", "A concise commentary on the whole Protestant Bible (1871).", "12 MB", true),
   note("henry", "Matthew Henry", "Matthew Henry’s exposition. A large download.", "33 MB"),
@@ -101,32 +104,59 @@ export const CATALOG: CatalogItem[] = [
   locked("nlt", "New Living Translation", "A thought-for-thought translation published by Tyndale House.", "Copyright Tyndale House", "Tyndale House", "permissions@tyndale.com", "https://www.tyndale.com/permissions"),
 ];
 
+const LANGUAGES: Record<string, string> = {
+  luther: "German",
+  segond: "French",
+  ostervald: "French",
+  darbyfr: "French",
+  rv1909: "Spanish",
+  synodal: "Russian",
+  dutch: "Dutch",
+  vulgate: "Latin",
+  sblgnt: "Greek",
+  tr: "Greek",
+  byz: "Greek",
+  tisch: "Greek",
+  lxxgr: "Greek",
+  tagnt: "Greek",
+  tbesg: "Greek",
+  lsj: "Greek",
+  wlc: "Hebrew",
+  salkinson: "Hebrew",
+  tahot: "Hebrew",
+  tbesh: "Hebrew",
+};
+
+function spoken(id: string): string {
+  return LANGUAGES[id] ?? "English";
+}
+
 function bible(id: string, title: string, abbr: string, blurb: string, sizeLabel: string, source: string, file: string, recommended = false): CatalogItem {
-  return { id, kind: "bible", title, abbr, blurb, sizeLabel, license: "Public domain", source, file, recommended, syncable: false };
+  return { id, kind: "bible", title, abbr, blurb, sizeLabel, license: "Public domain", source, file, language: spoken(id), recommended, syncable: false };
 }
 
 function remoteBible(id: string, title: string, abbr: string, blurb: string, sizeLabel: string, license = "Public domain", source = hello): CatalogItem {
-  return { id, kind: "bible", title, abbr, blurb, sizeLabel, license, source, remote: true, syncable: false };
+  return { id, kind: "bible", title, abbr, blurb, sizeLabel, license, source, remote: true, language: spoken(id), syncable: false };
 }
 
 function note(id: string, title: string, blurb: string, sizeLabel: string, recommended = false, license = "Public domain"): CatalogItem {
-  return { id, kind: "commentary", title, blurb, sizeLabel, license, source: hello, remote: true, recommended, syncable: true };
+  return { id, kind: "commentary", title, blurb, sizeLabel, license, source: hello, remote: true, language: "English", recommended, syncable: true };
 }
 
 function line(id: string, title: string, blurb: string, sizeLabel: string, recommended = false): CatalogItem {
-  return { id, kind: "interlinear", title, blurb, sizeLabel, license: "CC BY 4.0", source: "STEP Bible / Tyndale House, Cambridge", remote: true, recommended, syncable: true };
+  return { id, kind: "interlinear", title, blurb, sizeLabel, license: "CC BY 4.0", source: "STEP Bible / Tyndale House, Cambridge", remote: true, language: spoken(id), recommended, syncable: true };
 }
 
 function lex(id: string, title: string, blurb: string, sizeLabel: string, recommended = false): CatalogItem {
-  return { id, kind: "lexicon", title, blurb, sizeLabel, license: "CC BY 4.0", source: "STEP Bible / Tyndale House, Cambridge", remote: true, recommended, syncable: true };
+  return { id, kind: "lexicon", title, blurb, sizeLabel, license: "CC BY 4.0", source: "STEP Bible / Tyndale House, Cambridge", remote: true, language: spoken(id), recommended, syncable: true };
 }
 
 function pack(id: string, title: string, blurb: string, sizeLabel: string, recommended = false): CatalogItem {
-  return { id, kind: "standard", title, blurb, sizeLabel, license: "Public domain", source: "https://github.com/NonlinearFruit/Creeds.json", remote: true, recommended, syncable: false };
+  return { id, kind: "standard", title, blurb, sizeLabel, license: "Public domain", source: "https://github.com/NonlinearFruit/Creeds.json", remote: true, language: "English", recommended, syncable: false };
 }
 
 function locked(id: string, title: string, blurb: string, license: string, publisher: string, email: string, url: string): CatalogItem {
-  return { id, kind: "bible", title, blurb, sizeLabel: "Permission", license, source: "Not bundled", syncable: false, permission: { publisher, email, url } };
+  return { id, kind: "bible", title, blurb, sizeLabel: "Permission", license, source: "Not bundled", language: "English", syncable: false, permission: { publisher, email, url } };
 }
 
 export function catalogItem(id: string): CatalogItem | undefined {

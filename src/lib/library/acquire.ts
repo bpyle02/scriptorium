@@ -41,6 +41,7 @@ type HelloBible = { hello: string; name: string; abbr: string; year: string; lic
 type HelloNote = { hello: string; title: string; license: string };
 
 const BIBLES: Record<string, HelloBible> = {
+  bsb: { hello: "BSB", name: "Berean Standard Bible", abbr: "BSB", year: "2023", license: "Public domain (dedicated April 30, 2023)", source: "https://berean.bible/" },
   ylt: { hello: "eng_ylt", name: "Young's Literal Translation", abbr: "YLT", year: "1862", license: "Public domain", source: "https://bible.helloao.org/" },
   darby: { hello: "eng_dby", name: "Darby Translation", abbr: "Darby", year: "1890", license: "Public domain", source: "https://bible.helloao.org/" },
   geneva: { hello: "eng_gnv", name: "Geneva Bible", abbr: "GNV", year: "1599", license: "Public domain", source: "https://bible.helloao.org/" },

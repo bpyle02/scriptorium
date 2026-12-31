@@ -28,6 +28,15 @@ export function NotesPane() {
   const [query, setQuery] = useState("");
   const [composing, setComposing] = useState(false);
   const active = notes.find((note) => note.id === activeNoteId) ?? null;
+  const sawNote = useRef(false);
+
+  useEffect(() => {
+    if (!sawNote.current) {
+      sawNote.current = true;
+      return;
+    }
+    if (activeNoteId) setComposing(true);
+  }, [activeNoteId]);
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -58,8 +67,11 @@ export function NotesPane() {
         </>
       }
     >
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[14rem_minmax(0,1fr)]">
-        <aside className={cn("min-h-0 overflow-y-auto border-b border-border lg:border-r lg:border-b-0", composing && "max-lg:hidden")}>
+      <div className="flex min-h-0 flex-1 flex-col">
+        {composing && active ? (
+          <NoteEditor note={active} onBack={() => setComposing(false)} />
+        ) : (
+        <aside className="min-h-0 flex-1 overflow-y-auto">
           <div className="flex flex-wrap gap-1 p-2">
             <button type="button" className={cn("rounded-full px-3 py-1 text-sm", filter === "all" && "bg-surface-2")} onClick={() => setFilter("all")}>
               All
@@ -73,7 +85,16 @@ export function NotesPane() {
           <input className="field mx-2 mb-2 w-[calc(100%-1rem)]" placeholder="Search notes" aria-label="Search notes" value={query} onChange={(event) => setQuery(event.target.value)} />
           <div className="flex flex-wrap gap-1 px-2 pb-2">
             {KINDS.map((kind) => (
-              <button key={kind.id} type="button" className="btn-ghost" onClick={() => { setComposing(true); void createNote(kind.id); }}>
+              <button
+                key={kind.id}
+                type="button"
+                className="btn-ghost"
+                onClick={() => {
+                  setFilter(kind.id);
+                  setQuery("");
+                  void createNote(kind.id);
+                }}
+              >
                 <Plus className="size-4" />
                 {kind.label}
               </button>
@@ -97,15 +118,7 @@ export function NotesPane() {
           ))}
           {!ordered.length ? <p className="px-3 py-4 text-sm text-muted">No notes yet. Start a sermon, a commentary, or a quick note.</p> : null}
         </aside>
-        <div className={cn("min-h-0", composing && active ? "grid" : "hidden lg:grid")}>
-          {active ? (
-            <NoteEditor note={active} onBack={() => setComposing(false)} />
-          ) : (
-            <div className="grid place-items-center px-6 text-center text-muted">
-              <p>Choose a note, or start one. Commentary notes are divided by book, chapter, and verse.</p>
-            </div>
-          )}
-        </div>
+        )}
       </div>
     </PaneFrame>
   );
@@ -141,8 +154,8 @@ function NoteEditor({ note, onBack }: { note: Note; onBack: () => void }) {
   return (
     <div className="flex min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-        <button type="button" className="btn-ghost lg:hidden" onClick={onBack}>
-          Notes
+        <button type="button" className="btn-ghost" onClick={onBack}>
+          All notes
         </button>
         <input
           className="field min-w-0 flex-1"
@@ -232,9 +245,34 @@ function CommentaryEditor({
   }
 
   return (
-    <div className="grid min-h-full grid-cols-1 md:grid-cols-[12rem_minmax(0,1fr)]">
-      <aside className="border-b border-border md:border-r md:border-b-0">
-        <div className="flex flex-col gap-2 p-2">
+    <div className="flex min-h-full flex-col">
+      <div className="flex flex-col gap-2 border-b border-border p-2">
+        <label className="sr-only" htmlFor="commentary-section">Commentary section</label>
+        <select
+          id="commentary-section"
+          className="field w-full"
+          value={section?.id ?? ""}
+          onChange={(event) => setSectionId(event.target.value)}
+        >
+          {!section ? <option value="">Choose a section</option> : null}
+          {[...groups.entries()].map(([key, items]) => {
+            const [book, chapter] = key.split(".");
+            const name = `${bookById(book ?? "")?.short ?? book} ${chapter}`;
+            return (
+              <optgroup key={key} label={name}>
+                {items
+                  .slice()
+                  .sort((a, b) => (a.verse ?? 0) - (b.verse ?? 0))
+                  .map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.verse ? `${name}:${item.verse}` : `${name} · chapter`}
+                    </option>
+                  ))}
+              </optgroup>
+            );
+          })}
+        </select>
+        <div className="flex flex-wrap gap-2">
           <button type="button" className="btn-ghost" onClick={() => addSection(focusVerse)}>
             <Plus className="size-4" />
             {focusVerse ? `Write on ${formatRef({ bookId: passage.bookId, chapter: passage.chapter, verse: focusVerse }, "short")}` : "Add chapter section"}
@@ -243,24 +281,8 @@ function CommentaryEditor({
             Add chapter overview
           </button>
         </div>
-        {[...groups.entries()].map(([key, items]) => {
-          const [book, chapter] = key.split(".");
-          return (
-            <div key={key} className="px-2 pb-2">
-              <p className="kicker px-1">{bookById(book ?? "")?.short} {chapter}</p>
-              {items
-                .slice()
-                .sort((a, b) => (a.verse ?? 0) - (b.verse ?? 0))
-                .map((item) => (
-                  <button key={item.id} type="button" className={cn("block w-full rounded-md px-2 py-1 text-left text-sm", item.id === section?.id && "bg-surface-2")} onClick={() => setSectionId(item.id)}>
-                    {item.verse ? `Verse ${item.verse}` : "Chapter"}
-                  </button>
-                ))}
-            </div>
-          );
-        })}
-      </aside>
-      <div className="min-h-0">
+      </div>
+      <div className="min-h-0 flex-1">
         {!section ? (
           <div className="p-4 text-muted">
             <p>No section for this passage yet.</p>

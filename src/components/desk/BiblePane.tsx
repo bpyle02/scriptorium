@@ -12,7 +12,7 @@ import {
 import { BOOKS, bookById } from "@/lib/bible/canon";
 import { adjacentChapter } from "@/lib/bible/navigate";
 import { formatRef, parseStoredRef } from "@/lib/bible/refs";
-import { normalizeWord, verseTokens } from "@/lib/bible/words";
+import { verseTokens, wordKey } from "@/lib/bible/words";
 import { chapterVerses, verseText, type BibleDoc, type XrefDoc } from "@/lib/library/docs";
 import { CATALOG } from "@/lib/library/catalog";
 import { footnoteFor, pericopesFor, type Footnote } from "@/data/apparatus";
@@ -34,9 +34,10 @@ export function BiblePane() {
   const annotations = useDesk((state) => state.annotations);
   const goTo = useDesk((state) => state.goTo);
   const back = useDesk((state) => state.back);
-  const setLookup = useDesk((state) => state.setLookup);
+  const inspectWord = useDesk((state) => state.inspectWord);
   const patchAnnotation = useDesk((state) => state.patchAnnotation);
-  const createNote = useDesk((state) => state.createNote);
+  const upsertQuickNote = useDesk((state) => state.upsertQuickNote);
+  const focusQuickNote = useDesk((state) => state.focusQuickNote);
   const setLibraryOpen = useDesk((state) => state.setLibraryOpen);
 
   const [doc, setDoc] = useState<BibleDoc | null>(null);
@@ -333,7 +334,14 @@ export function BiblePane() {
                               key={tokenIndex}
                               type="button"
                               className="scripture-word"
-                              onClick={() => setLookup(normalizeWord(token) || token)}
+                              onClick={() => {
+                                const key = wordKey(token);
+                                if (!key) return;
+                                const occurrence = verseTokens(text)
+                                  .slice(0, tokenIndex)
+                                  .filter((item) => wordKey(item) === key).length;
+                                inspectWord(passage.bookId, passage.chapter, verse, key, occurrence);
+                              }}
                             >
                               {token}
                             </button>
@@ -368,16 +376,11 @@ export function BiblePane() {
             if (!ref) return;
             goTo({ version: passage.version, ...ref }, { record: true });
           }}
-          onPatch={(patch) => void patchAnnotation(passage.version, passage.bookId, passage.chapter, openVerse, patch)}
-          onMakeNote={(body) =>
-            void createNote("quick", {
-              title: formatRef({ bookId: passage.bookId, chapter: passage.chapter, verse: openVerse }, "short"),
-              body,
-              anchorBookId: passage.bookId,
-              anchorChapter: passage.chapter,
-              anchorVerse: openVerse,
-            })
-          }
+          onPatch={(patch) => {
+            void patchAnnotation(passage.version, passage.bookId, passage.chapter, openVerse, patch);
+            if (patch.quickNote !== undefined) upsertQuickNote(patch.quickNote, openVerse);
+          }}
+          onMakeNote={(body) => focusQuickNote(body, openVerse)}
         />
       ) : null}
     </PaneFrame>

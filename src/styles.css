@@ -103,7 +103,28 @@ body {
 }
 
 .scripture-word {
-  border-radius: 0.25rem;
+  display: inline;
+  border-radius: 0.2rem;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  line-height: inherit;
+  background: transparent;
+  text-decoration: inherit;
+}
+
+.verse-ul .scripture-word {
+  border-bottom: 2px solid var(--color-accent);
+  text-decoration-line: underline;
+  text-decoration-color: var(--color-accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.18em;
+}
+
+.word-hit {
+  border-radius: 0.35rem;
+  outline: 2px solid var(--color-primary);
+  background: color-mix(in oklab, var(--color-primary) 16%, var(--color-surface));
 }
 
 .scripture-word:hover {
@@ -112,13 +133,6 @@ body {
 
 .verse-current {
   box-shadow: inset 3px 0 0 var(--color-primary);
-}
-
-.verse-ul {
-  text-decoration: underline;
-  text-decoration-color: var(--color-accent);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 0.2em;
 }
 
 .hl-honey {

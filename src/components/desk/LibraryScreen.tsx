@@ -26,8 +26,10 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("all");
+  const [language, setLanguage] = useState("all");
   const free = CATALOG.filter((item) => !item.permission);
   const locked = CATALOG.filter((item) => item.permission);
+  const languages = useMemo(() => [...new Set(CATALOG.map((item) => item.language))].sort((a, b) => a.localeCompare(b)), []);
   const hasBible = installed.some((id) => CATALOG.find((item) => item.id === id)?.kind === "bible" && !CATALOG.find((item) => item.id === id)?.permission);
   const needle = query.trim().toLowerCase();
 
@@ -36,14 +38,16 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
       if (filter === "permission") return false;
       if (filter === "installed" && !installed.includes(item.id)) return false;
       if (filter !== "all" && filter !== "installed" && item.kind !== filter) return false;
+      if (language !== "all" && item.language !== language) return false;
       return matches(item, needle);
     });
-  }, [free, filter, installed, needle]);
+  }, [free, filter, installed, needle, language]);
 
   const visibleLocked = useMemo(() => {
     if (filter !== "all" && filter !== "permission") return [];
+    if (language !== "all" && language !== "English") return [];
     return locked.filter((item) => matches(item, needle));
-  }, [locked, filter, needle]);
+  }, [locked, filter, needle, language]);
 
   async function install(item: CatalogItem) {
     setBusy(item.id);
@@ -101,6 +105,15 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
               onChange={(event) => setQuery(event.target.value)}
             />
           </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <label className="sr-only" htmlFor="library-language">Language</label>
+            <select id="library-language" className="field" value={language} onChange={(event) => setLanguage(event.target.value)}>
+              <option value="all">All languages</option>
+              {languages.map((item) => (
+                <option key={item} value={item}>{item}</option>
+              ))}
+            </select>
+          </div>
           <div className="mt-3 flex gap-2 overflow-x-auto pb-1" role="toolbar" aria-label="Filter the library">
             {FILTERS.map((item) => (
               <button
@@ -122,7 +135,7 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
                 <li key={item.id} className="rounded-lg border border-border bg-surface p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="kicker">{kindLabel(item.kind)} · {item.sizeLabel}{item.recommended ? " · Recommended" : ""}</p>
+                      <p className="kicker">{kindLabel(item.kind)} · {item.language} · {item.sizeLabel}{item.recommended ? " · Recommended" : ""}</p>
                       <h2 className="font-serif text-xl">{item.title}</h2>
                       <p className="mt-1 text-sm text-muted">{item.blurb}</p>
                       <p className="mt-2 text-xs text-muted">{item.license}. {item.source}.</p>
@@ -153,7 +166,7 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
               <ul className="mt-3 space-y-3">
                 {visibleLocked.map((item) => (
                   <li key={item.id} className="rounded-lg border border-border bg-surface p-4">
-                    <p className="kicker">{item.permission?.publisher}</p>
+                    <p className="kicker">{item.language} · {item.permission?.publisher}</p>
                     <h3 className="font-serif text-xl">{item.title}</h3>
                     <p className="mt-1 text-sm text-muted">{item.blurb}</p>
                     <div className="mt-3 flex flex-wrap gap-2">
@@ -180,7 +193,7 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
 
 function matches(item: CatalogItem, needle: string): boolean {
   if (!needle) return true;
-  return `${item.title} ${item.abbr ?? ""} ${item.blurb} ${item.license} ${item.source} ${kindLabel(item.kind)}`.toLowerCase().includes(needle);
+  return `${item.title} ${item.abbr ?? ""} ${item.language} ${item.blurb} ${item.license} ${item.source} ${kindLabel(item.kind)}`.toLowerCase().includes(needle);
 }
 
 function kindLabel(kind: CatalogItem["kind"]): string {
