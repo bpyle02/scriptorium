@@ -10,33 +10,101 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiSyncAnnotationsRouteImport } from './routes/api/sync/annotations'
+import { Route as ApiSyncHealthRouteImport } from './routes/api/sync/health'
+import { Route as ApiSyncNotesRouteImport } from './routes/api/sync/notes'
+import { Route as ApiSyncResourcesRouteImport } from './routes/api/sync/resources'
+import { Route as ApiSyncResourcesIdRouteImport } from './routes/api/sync/resources/$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSyncAnnotationsRoute = ApiSyncAnnotationsRouteImport.update({
+  id: '/api/sync/annotations',
+  path: '/api/sync/annotations',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSyncHealthRoute = ApiSyncHealthRouteImport.update({
+  id: '/api/sync/health',
+  path: '/api/sync/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSyncNotesRoute = ApiSyncNotesRouteImport.update({
+  id: '/api/sync/notes',
+  path: '/api/sync/notes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSyncResourcesRoute = ApiSyncResourcesRouteImport.update({
+  id: '/api/sync/resources',
+  path: '/api/sync/resources',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSyncResourcesIdRoute = ApiSyncResourcesIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiSyncResourcesRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/api/sync/annotations': typeof ApiSyncAnnotationsRoute
+  '/api/sync/health': typeof ApiSyncHealthRoute
+  '/api/sync/notes': typeof ApiSyncNotesRoute
+  '/api/sync/resources': typeof ApiSyncResourcesRouteWithChildren
+  '/api/sync/resources/$id': typeof ApiSyncResourcesIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/api/sync/annotations': typeof ApiSyncAnnotationsRoute
+  '/api/sync/health': typeof ApiSyncHealthRoute
+  '/api/sync/notes': typeof ApiSyncNotesRoute
+  '/api/sync/resources': typeof ApiSyncResourcesRouteWithChildren
+  '/api/sync/resources/$id': typeof ApiSyncResourcesIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/api/sync/annotations': typeof ApiSyncAnnotationsRoute
+  '/api/sync/health': typeof ApiSyncHealthRoute
+  '/api/sync/notes': typeof ApiSyncNotesRoute
+  '/api/sync/resources': typeof ApiSyncResourcesRouteWithChildren
+  '/api/sync/resources/$id': typeof ApiSyncResourcesIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/api/sync/annotations'
+    | '/api/sync/health'
+    | '/api/sync/notes'
+    | '/api/sync/resources'
+    | '/api/sync/resources/$id'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/api/sync/annotations'
+    | '/api/sync/health'
+    | '/api/sync/notes'
+    | '/api/sync/resources'
+    | '/api/sync/resources/$id'
+  id:
+    | '__root__'
+    | '/'
+    | '/api/sync/annotations'
+    | '/api/sync/health'
+    | '/api/sync/notes'
+    | '/api/sync/resources'
+    | '/api/sync/resources/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApiSyncAnnotationsRoute: typeof ApiSyncAnnotationsRoute
+  ApiSyncHealthRoute: typeof ApiSyncHealthRoute
+  ApiSyncNotesRoute: typeof ApiSyncNotesRoute
+  ApiSyncResourcesRoute: typeof ApiSyncResourcesRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -48,21 +116,72 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/sync/annotations': {
+      id: '/api/sync/annotations'
+      path: '/api/sync/annotations'
+      fullPath: '/api/sync/annotations'
+      preLoaderRoute: typeof ApiSyncAnnotationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sync/health': {
+      id: '/api/sync/health'
+      path: '/api/sync/health'
+      fullPath: '/api/sync/health'
+      preLoaderRoute: typeof ApiSyncHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sync/notes': {
+      id: '/api/sync/notes'
+      path: '/api/sync/notes'
+      fullPath: '/api/sync/notes'
+      preLoaderRoute: typeof ApiSyncNotesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sync/resources': {
+      id: '/api/sync/resources'
+      path: '/api/sync/resources'
+      fullPath: '/api/sync/resources'
+      preLoaderRoute: typeof ApiSyncResourcesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sync/resources/$id': {
+      id: '/api/sync/resources/$id'
+      path: '/$id'
+      fullPath: '/api/sync/resources/$id'
+      preLoaderRoute: typeof ApiSyncResourcesIdRouteImport
+      parentRoute: typeof ApiSyncResourcesRoute
+    }
   }
 }
 
+interface ApiSyncResourcesRouteChildren {
+  ApiSyncResourcesIdRoute: typeof ApiSyncResourcesIdRoute
+}
+
+const ApiSyncResourcesRouteChildren: ApiSyncResourcesRouteChildren = {
+  ApiSyncResourcesIdRoute: ApiSyncResourcesIdRoute,
+}
+
+const ApiSyncResourcesRouteWithChildren =
+  ApiSyncResourcesRoute._addFileChildren(ApiSyncResourcesRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApiSyncAnnotationsRoute: ApiSyncAnnotationsRoute,
+  ApiSyncHealthRoute: ApiSyncHealthRoute,
+  ApiSyncNotesRoute: ApiSyncNotesRoute,
+  ApiSyncResourcesRoute: ApiSyncResourcesRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
+import type { startInstance } from './start.ts'
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
     router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }

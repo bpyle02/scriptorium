@@ -1,8 +1,9 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { downloadText, notesFromJson, notesToMarkdown } from "@/lib/desk/portable";
 import { useDesk, type Scale, type ThemeName } from "@/lib/desk/store";
+import { probe, readLink } from "@/lib/sync/client";
 
 const SCALES: { id: Scale; label: string }[] = [
   { id: "compact", label: "Compact" },
@@ -20,7 +21,34 @@ export function SettingsDialog() {
   const notes = useDesk((state) => state.notes);
   const importNotes = useDesk((state) => state.importNotes);
   const setLibraryOpen = useDesk((state) => state.setLibraryOpen);
+  const serverMode = useDesk((state) => state.serverMode);
+  const serverUrl = useDesk((state) => state.serverUrl);
+  const syncState = useDesk((state) => state.syncState);
+  const syncMessage = useDesk((state) => state.syncMessage);
+  const connectServer = useDesk((state) => state.connectServer);
+  const disconnectServer = useDesk((state) => state.disconnectServer);
+  const syncNow = useDesk((state) => state.syncNow);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [address, setAddress] = useState("");
+  const [token, setToken] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [hostCanStore, setHostCanStore] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const link = readLink();
+    setAddress(link?.mode === "server" ? link.url : serverUrl);
+    setToken(link?.mode === "server" ? link.token : "");
+    setFormError(null);
+    void probe("").then((health) => setHostCanStore(Boolean(health?.storage)));
+  }, [open, serverUrl]);
+
+  function connect(url: string) {
+    setFormError(null);
+    void connectServer(url, token).catch((error: unknown) => {
+      setFormError(error instanceof Error ? error.message : "Could not connect.");
+    });
+  }
 
   function exportNotes() {
     const stamp = new Date().toISOString().slice(0, 10);
@@ -37,7 +65,7 @@ export function SettingsDialog() {
             <div>
               <Dialog.Title className="font-serif text-2xl">Settings</Dialog.Title>
               <Dialog.Description className="text-sm text-muted">
-                Reading comfort, your library, and a copy of your notes you can keep.
+                Reading comfort, your library, and whether this device keeps its own copies or shares them with your server.
               </Dialog.Description>
             </div>
             <Dialog.Close className="icon-btn" aria-label="Close settings">
@@ -66,6 +94,61 @@ export function SettingsDialog() {
           </section>
 
           <section className="mt-5">
+            <h2 className="font-serif text-lg">Your library</h2>
+            <p className="text-sm text-muted">
+              On its own, this device keeps every download and note. Connect it to your Scriptorium server and those same downloads, highlights, and notes are shared with your other computers and phones.
+            </p>
+            <p className="mt-2 text-sm">
+              {syncState === "syncing" ? "Syncing…" : syncMessage || (serverMode === "server" ? "Connected." : "This device only.")}
+              {serverMode === "server" && serverUrl ? ` ${serverUrl}` : ""}
+            </p>
+            {formError ? <p className="mt-2 text-sm text-accent">{formError}</p> : null}
+            <label className="mt-3 block text-sm">
+              Server address
+              <input
+                value={address}
+                onChange={(event) => setAddress(event.target.value)}
+                placeholder="http://192.168.1.20:8080"
+                className="mt-1 w-full rounded-md border border-border bg-bg px-3 py-2"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+            </label>
+            <label className="mt-3 block text-sm">
+              Access token
+              <input
+                value={token}
+                onChange={(event) => setToken(event.target.value)}
+                type="password"
+                placeholder="Only if the server asks for one"
+                className="mt-1 w-full rounded-md border border-border bg-bg px-3 py-2"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+            </label>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" className="btn-primary" onClick={() => connect(address)} disabled={syncState === "syncing"}>
+                Connect
+              </button>
+              {hostCanStore ? (
+                <button type="button" className="btn-ghost" onClick={() => connect("")} disabled={syncState === "syncing"}>
+                  Use this server
+                </button>
+              ) : null}
+              {serverMode === "server" ? (
+                <button type="button" className="btn-ghost" onClick={() => void syncNow()} disabled={syncState === "syncing"}>
+                  Sync now
+                </button>
+              ) : null}
+              <button type="button" className="btn-ghost" onClick={disconnectServer}>
+                This device only
+              </button>
+            </div>
+          </section>
+
+          <section className="mt-5">
             <h2 className="font-serif text-lg">Library</h2>
             <p className="text-sm text-muted">Download more public-domain resources or remove ones you no longer want on this device.</p>
             <button
@@ -83,7 +166,7 @@ export function SettingsDialog() {
           <section className="mt-5">
             <h2 className="font-serif text-lg">Notes</h2>
             <p className="text-sm text-muted">
-              Notes autosave in IndexedDB on this device. Export a Markdown copy and a JSON copy you can import later, including on another computer.
+              Notes save on this device as you type. If a server is connected, they are shared there too. You can also export a Markdown copy and a JSON copy.
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               <button type="button" className="btn-primary" onClick={exportNotes} disabled={!notes.length}>
@@ -113,7 +196,7 @@ export function SettingsDialog() {
           <section className="mt-5 text-sm text-muted">
             <h2 className="font-serif text-lg text-fg">About</h2>
             <p className="mt-2">
-              Scriptorium is a local-first study desk: Scripture, a second pane for commentaries and language tools, and a notes pane for sermons, commentaries, and quick notes. It is a responsive web app, so the same desk fits a phone, tablet, laptop, or television. Install it to your home screen from the browser. A Docker setup is included for running the web app on your own machine.
+              Scriptorium is a study desk: Scripture, a second pane for commentaries and language tools, and a notes pane for sermons, commentaries, and quick notes. A phone, tablet, computer, or television can use the browser desk. The Windows and Android apps can work entirely on the device, or connect to a Scriptorium server you host so downloads and notes stay in step. Linux is next. Mac and iPhone builds come after that.
             </p>
             <p className="mt-2">
               King James Version, American Standard Version, and World English Bible are packaged from the thiagobodruk/bible collection. Other public-domain Bibles, including the Berean Standard Bible (public domain since April 30, 2023), commentaries, and the Greek Septuagint are downloaded from the Free Use Bible API when you install them. Greek and Hebrew interlinears and lexicons come from STEP Bible (CC BY 4.0). Creeds and confessions are the public-domain texts in Creeds.json. The SBL Greek New Testament is CC BY 4.0. Copyrighted translations are not included.

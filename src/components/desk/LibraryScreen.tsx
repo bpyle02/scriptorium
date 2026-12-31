@@ -77,7 +77,7 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
           <p className="kicker">On this device</p>
           <h1 className="font-serif text-4xl text-balance">{variant === "page" ? "Build your library" : "Library"}</h1>
           <p className="mt-3 max-w-prose text-muted">
-            Download a translation, commentary, lexicon, or confession. It is saved in this browser’s durable storage and can be read without a connection afterward. Notes you write are not part of these downloads.
+            Download a translation, commentary, lexicon, or confession. It is saved on this device and can be read without a connection. If you connect a server in Settings, the same downloads are shared with your other devices.
           </p>
           {variant === "page" ? (
             <div className="mt-5 flex flex-wrap gap-2">

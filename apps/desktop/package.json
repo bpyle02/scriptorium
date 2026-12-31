@@ -1,0 +1,24 @@
+{
+  "name": "scriptorium-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Scriptorium for Windows and Linux. The desk runs on this computer and can sync to a Scriptorium server.",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis",
+    "dist:linux": "electron-builder --linux AppImage"
+  },
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "app.scriptorium.desk",
+    "productName": "Scriptorium",
+    "files": ["main.cjs"],
+    "extraResources": [{ "from": "../shell/www", "to": "www" }],
+    "win": { "target": ["nsis"] },
+    "linux": { "target": ["AppImage"] }
+  }
+}

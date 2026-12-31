@@ -24,6 +24,8 @@ import {
   type Note,
   type NoteKind,
 } from "@/lib/storage/idb";
+import { exchange, normalizeServerUrl, probe, readLink, writeLink, type ExchangeResult, type ResourceMeta } from "@/lib/sync/client";
+import type { Tomb } from "@/lib/sync/merge";
 
 export type Passage = {
   version: string;
@@ -117,6 +119,19 @@ function clampPassage(next: Passage): Passage {
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingNote: Note | null = null;
+let syncing = false;
+let syncQueued = false;
+let holdSync = false;
+let syncTimer: ReturnType<typeof setTimeout> | null = null;
+
+function queueSync() {
+  if (holdSync || typeof window === "undefined") return;
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    syncTimer = null;
+    void useDesk.getState().syncNow();
+  }, 800);
+}
 
 export type DeskState = Prefs & {
   booted: boolean;
@@ -125,6 +140,10 @@ export type DeskState = Prefs & {
   notes: Note[];
   annotations: Record<string, Annotation>;
   saveState: "saved" | "saving";
+  serverMode: "local" | "server";
+  serverUrl: string;
+  syncState: "local" | "syncing" | "synced" | "error";
+  syncMessage: string | null;
   lookup: string | null;
   lookupAt: WordTarget | null;
   settingsOpen: boolean;
@@ -162,6 +181,9 @@ export type DeskState = Prefs & {
     verse: number,
     patch: Partial<Pick<Annotation, "highlight" | "underline" | "bookmark" | "quickNote">>,
   ) => Promise<void>;
+  connectServer: (url: string, token: string) => Promise<void>;
+  disconnectServer: () => void;
+  syncNow: () => Promise<void>;
 };
 
 function prefsOf(state: DeskState): Prefs {
@@ -197,6 +219,10 @@ export const useDesk = create<DeskState>((set, get) => ({
   notes: [],
   annotations: {},
   saveState: "saved",
+  serverMode: "local",
+  serverUrl: "",
+  syncState: "local",
+  syncMessage: null,
   lookup: null,
   lookupAt: null,
   libraryOpen: false,
@@ -259,6 +285,11 @@ export const useDesk = create<DeskState>((set, get) => ({
     };
     set(next as DeskState);
     persist(get());
+    const link = readLink();
+    if (link?.mode === "server") {
+      set({ serverMode: "server", serverUrl: link.url });
+    }
+    void get().syncNow();
   },
 
   installResource: async (id, onStatus) => {
@@ -269,6 +300,7 @@ export const useDesk = create<DeskState>((set, get) => ({
     await putBlob(id, data);
     const installed = [...new Set([...get().installed, id])];
     await kvSet("installed", installed);
+    await touchResource(id, false);
     await requestDurableStorage();
     const patch: Partial<DeskState> = { installed };
     if (item.kind !== "bible" && !get().activeResource) patch.activeResource = id;
@@ -277,12 +309,14 @@ export const useDesk = create<DeskState>((set, get) => ({
     }
     set(patch);
     persist(get());
+    queueSync();
   },
 
   removeResource: async (id) => {
     await deleteBlob(id);
     const installed = get().installed.filter((item) => item !== id);
     await kvSet("installed", installed);
+    await touchResource(id, true);
     const patch: Partial<DeskState> = { installed };
     if (get().activeResource === id) {
       const studyIds = installed.filter((item) => !isBibleItem(item));
@@ -294,6 +328,7 @@ export const useDesk = create<DeskState>((set, get) => ({
     }
     set(patch);
     persist(get());
+    queueSync();
   },
 
   goTo: (next, opts) => {
@@ -528,7 +563,8 @@ export const useDesk = create<DeskState>((set, get) => ({
   queueNote: (note) => {
     const next = { ...note, updatedAt: Date.now() };
     if (pendingNote && pendingNote.id !== next.id) {
-      void putNote(pendingNote);
+      const previous = pendingNote;
+      void putNote(previous).then(() => clearNoteTombstone(previous.id));
     }
     pendingNote = next;
     set({
@@ -553,12 +589,15 @@ export const useDesk = create<DeskState>((set, get) => ({
       return;
     }
     await putNote(note);
+    await clearNoteTombstone(note.id);
     await requestDurableStorage();
     set({ saveState: "saved" });
+    queueSync();
   },
 
   removeNote: async (id) => {
     if (pendingNote?.id === id) pendingNote = null;
+    await forgetNote(id);
     await deleteNote(id);
     const notes = get().notes.filter((note) => note.id !== id);
     set({
@@ -566,6 +605,7 @@ export const useDesk = create<DeskState>((set, get) => ({
       activeNoteId: get().activeNoteId === id ? (notes[0]?.id ?? null) : get().activeNoteId,
     });
     persist(get());
+    queueSync();
   },
 
   importNotes: async (incoming) => {
@@ -582,6 +622,7 @@ export const useDesk = create<DeskState>((set, get) => ({
         updatedAt: raw.updatedAt || Date.now(),
       };
       await putNote(note);
+      await clearNoteTombstone(note.id);
       if (existing.has(note.id)) {
         const index = notes.findIndex((item) => item.id === note.id);
         if (index >= 0) notes[index] = note;
@@ -592,6 +633,7 @@ export const useDesk = create<DeskState>((set, get) => ({
     }
     notes.sort((a, b) => b.updatedAt - a.updatedAt);
     set({ notes });
+    queueSync();
   },
 
   patchAnnotation: async (version, bookId, chapter, verse, patch) => {
@@ -616,16 +658,163 @@ export const useDesk = create<DeskState>((set, get) => ({
     else annotations[id] = next;
     set({ annotations });
     try {
-      if (empty) await deleteAnnotation(id);
-      else {
+      if (empty) {
+        await forgetAnnotation(id);
+        await deleteAnnotation(id);
+      } else {
+        await clearAnnotationTombstone(id);
         await putAnnotation(next);
         await requestDurableStorage();
       }
+      queueSync();
     } catch {
       // The mark stays in memory for this session even if durable storage rejects the write.
     }
   },
+
+  connectServer: async (url, token) => {
+    const normalized = url.trim() ? normalizeServerUrl(url) : "";
+    writeLink({ mode: "server", url: normalized, token: token.trim() });
+    set({ serverMode: "server", serverUrl: normalized, syncState: "syncing", syncMessage: "Connecting…" });
+    await get().syncNow();
+  },
+
+  disconnectServer: () => {
+    writeLink({ mode: "local" });
+    set({
+      serverMode: "local",
+      serverUrl: "",
+      syncState: "local",
+      syncMessage: "Downloads and notes stay on this device.",
+    });
+  },
+
+  syncNow: async () => {
+    if (syncing) {
+      syncQueued = true;
+      return;
+    }
+    syncing = true;
+    holdSync = true;
+    try {
+      do {
+        syncQueued = false;
+        await get().flushNotes();
+        const link = readLink();
+        let base = "";
+        let token = "";
+        if (link?.mode === "local") {
+          set({ serverMode: "local", serverUrl: "", syncState: "local" });
+          continue;
+        }
+        if (link?.mode === "server") {
+          base = link.url;
+          token = link.token;
+        } else {
+          const health = await probe("");
+          if (!health?.storage) {
+            set({ serverMode: "local", syncState: "local", syncMessage: null });
+            continue;
+          }
+          writeLink({ mode: "server", url: "", token: "" });
+          base = "";
+        }
+        set({ serverMode: "server", serverUrl: base, syncState: "syncing", syncMessage: "Syncing…" });
+        const meta = (await kvGet<Record<string, ResourceMeta>>("resourceMeta")) ?? {};
+        const result = await exchange(base, token, {
+          notes: get().notes,
+          noteTombstones: (await kvGet<Tomb[]>("noteTombstones")) ?? [],
+          annotations: Object.values(get().annotations),
+          annotationTombstones: (await kvGet<Tomb[]>("annotationTombstones")) ?? [],
+          installed: get().installed,
+          resourceMeta: meta,
+          protectNoteId: pendingNote?.id,
+        });
+        await applyExchange(result);
+        const message = result.warning ?? "Downloads and notes are shared with your server.";
+        set({
+          serverMode: "server",
+          serverUrl: base,
+          syncState: result.warning ? "error" : "synced",
+          syncMessage: message,
+        });
+      } while (syncQueued);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not sync.";
+      set({ syncState: "error", syncMessage: message });
+    } finally {
+      holdSync = false;
+      syncing = false;
+    }
+  },
 }));
+
+async function readTombs(key: string): Promise<Tomb[]> {
+  return (await kvGet<Tomb[]>(key)) ?? [];
+}
+
+async function clearNoteTombstone(id: string) {
+  const next = (await readTombs("noteTombstones")).filter((tomb) => tomb.id !== id);
+  await kvSet("noteTombstones", next);
+}
+
+async function forgetNote(id: string) {
+  const next = (await readTombs("noteTombstones")).filter((tomb) => tomb.id !== id);
+  next.push({ id, updatedAt: Date.now() });
+  await kvSet("noteTombstones", next.slice(-2000));
+}
+
+async function clearAnnotationTombstone(id: string) {
+  const next = (await readTombs("annotationTombstones")).filter((tomb) => tomb.id !== id);
+  await kvSet("annotationTombstones", next);
+}
+
+async function forgetAnnotation(id: string) {
+  const next = (await readTombs("annotationTombstones")).filter((tomb) => tomb.id !== id);
+  next.push({ id, updatedAt: Date.now() });
+  await kvSet("annotationTombstones", next.slice(-2000));
+}
+
+async function touchResource(id: string, removed: boolean) {
+  const meta = (await kvGet<Record<string, ResourceMeta>>("resourceMeta")) ?? {};
+  meta[id] = { updatedAt: Date.now(), ...(removed ? { removed: true } : {}) };
+  await kvSet("resourceMeta", meta);
+}
+
+async function applyExchange(result: ExchangeResult) {
+  const state = useDesk.getState();
+  const pending = pendingNote;
+  let notes = result.notes;
+  if (pending) notes = [pending, ...notes.filter((note) => note.id !== pending.id)];
+  const noteIds = new Set(notes.map((note) => note.id));
+  for (const note of state.notes) {
+    if (!noteIds.has(note.id)) await deleteNote(note.id);
+  }
+  for (const note of notes) {
+    if (pending?.id === note.id) continue;
+    const prev = state.notes.find((item) => item.id === note.id);
+    if (!prev || prev.updatedAt !== note.updatedAt || prev.body !== note.body || prev.title !== note.title) {
+      await putNote(note);
+    }
+  }
+  const annotations: Record<string, Annotation> = {};
+  for (const annotation of result.annotations) annotations[annotation.id] = annotation;
+  const markIds = new Set(Object.keys(annotations));
+  for (const id of Object.keys(state.annotations)) {
+    if (!markIds.has(id)) await deleteAnnotation(id);
+  }
+  for (const annotation of result.annotations) {
+    const prev = state.annotations[annotation.id];
+    if (!prev || prev.updatedAt !== annotation.updatedAt) await putAnnotation(annotation);
+  }
+  await kvSet("installed", result.installed);
+  await kvSet("resourceMeta", result.resourceMeta);
+  await kvSet("noteTombstones", result.noteTombstones);
+  await kvSet("annotationTombstones", result.annotationTombstones);
+  const activeNoteId = notes.some((note) => note.id === state.activeNoteId) ? state.activeNoteId : (notes[0]?.id ?? null);
+  notes.sort((a, b) => b.updatedAt - a.updatedAt);
+  useDesk.setState({ notes, annotations, installed: result.installed, activeNoteId });
+}
 
 function noteAnchored(note: Note, kind: NoteKind, bookId: string, chapter: number, verse: number | null): boolean {
   if (note.kind !== kind || note.anchorBookId !== bookId) return false;

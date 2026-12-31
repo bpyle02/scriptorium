@@ -3,3 +3,17 @@ services:
     build: .
     ports:
       - "8080:8080"
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8080"
+      SCRIPTORIUM_DATA: /data
+      # Set a long random value before exposing this beyond your home network.
+      SCRIPTORIUM_TOKEN: ${SCRIPTORIUM_TOKEN:-}
+      # 0 = sync server only. 1 = also serve the browser desk.
+      SERVE_WEB: ${SERVE_WEB:-0}
+    volumes:
+      - scriptorium-data:/data
+    restart: unless-stopped
+
+volumes:
+  scriptorium-data:

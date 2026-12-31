@@ -7,4 +7,8 @@ dist
 screenshots
 artifacts
 .git
-*.log
+.data
+apps/desktop/node_modules
+apps/mobile/node_modules
+apps/shell/www
+

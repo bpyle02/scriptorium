@@ -15,3 +15,13 @@ scriptorium-notes-*.md
 # Built from public-domain sources by scripts/prepare-library.mjs
 public/library/bibles/*.json
 public/library/xrefs.json
+
+# Shared library written by a self-hosted server.
+.data
+apps/shell/www
+apps/desktop/dist
+apps/desktop/node_modules
+apps/mobile/node_modules
+apps/mobile/android
+apps/mobile/ios
+
