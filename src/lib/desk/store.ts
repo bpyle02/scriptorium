@@ -45,6 +45,8 @@ export type PhonePane = "bible" | "study" | "notes";
 export type Scale = "compact" | "reading" | "pulpit";
 export type ThemeName = "parchment" | "ink";
 
+export type NoteScope = "book" | "chapter" | "verse";
+
 type GoOpts = { record?: boolean; focusBible?: boolean };
 
 type Prefs = {
@@ -145,6 +147,7 @@ export type DeskState = Prefs & {
   setLibraryOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
   setActiveNote: (id: string | null) => void;
+  ensureNote: (kind: NoteKind, scope: NoteScope) => void;
   createNote: (kind: NoteKind, seed?: Partial<Note> & { focus?: boolean }) => Promise<void>;
   upsertQuickNote: (body: string, verse?: number) => void;
   focusQuickNote: (body: string, verse?: number) => void;
@@ -406,6 +409,43 @@ export const useDesk = create<DeskState>((set, get) => ({
     persist(get());
   },
 
+  ensureNote: (kind, scope) => {
+    const passage = get().passage;
+    if (scope === "book" && kind !== "commentary") return;
+    if (scope === "verse" && !passage.verse) {
+      get().ensureNote(kind, "chapter");
+      return;
+    }
+    const bookId = passage.bookId;
+    const chapter = scope === "book" ? 0 : passage.chapter;
+    const verse = scope === "verse" ? (passage.verse ?? null) : null;
+    const existing = get()
+      .notes.filter((note) => noteAnchored(note, kind, bookId, chapter, verse))
+      .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    if (existing) {
+      set({ activeNoteId: existing.id, phonePane: "notes", tabletSecondary: "notes", editorMode: "edit" });
+      persist(get());
+      return;
+    }
+    const book = bookById(bookId);
+    const place =
+      scope === "book"
+        ? `${book?.name ?? bookId} introduction`
+        : formatRef({ bookId, chapter, verse: verse ?? undefined }, "short");
+    const titles: Record<NoteKind, string> = {
+      quick: "Quick note",
+      sermon: "Sermon",
+      commentary: "Commentary",
+    };
+    void get().createNote(kind, {
+      title: `${titles[kind]} · ${place}`,
+      anchorBookId: bookId,
+      anchorChapter: chapter,
+      anchorVerse: verse,
+      focus: true,
+    });
+  },
+
   createNote: async (kind, seed) => {
     const focus = seed?.focus !== false;
     const passage = get().passage;
@@ -586,6 +626,14 @@ export const useDesk = create<DeskState>((set, get) => ({
     }
   },
 }));
+
+function noteAnchored(note: Note, kind: NoteKind, bookId: string, chapter: number, verse: number | null): boolean {
+  if (note.kind !== kind || note.anchorBookId !== bookId) return false;
+  const noteChapter = note.anchorChapter ?? 0;
+  const noteVerse = note.anchorVerse ?? null;
+  if (chapter === 0) return noteChapter === 0 && noteVerse == null;
+  return noteChapter === chapter && noteVerse === verse;
+}
 
 export async function loadInstalled<T>(id: string): Promise<T | undefined> {
   return getBlob<T>(id);

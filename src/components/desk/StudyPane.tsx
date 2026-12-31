@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Link2, Search, Unlink } from "lucide-react";
-import { BOOKS, bookById } from "@/lib/bible/canon";
+import { bookById } from "@/lib/bible/canon";
 import { formatRef, parseScriptureRef, parseStoredRef } from "@/lib/bible/refs";
 import { wordKey } from "@/lib/bible/words";
 import { CATALOG, catalogItem } from "@/lib/library/catalog";
@@ -14,6 +14,17 @@ import type {
 } from "@/lib/library/docs";
 import { normStrong } from "@/lib/library/acquire";
 import { loadInstalled, useDesk } from "@/lib/desk/store";
+import {
+  commentaryBooks,
+  documentBooks,
+  interlinearBooks,
+  resolvePickerId,
+  searchCommentary,
+  searchDocuments,
+  searchInterlinear,
+  type PickerBook,
+  type SearchHit,
+} from "@/components/desk/study-nav";
 import { MarkdownView, RichText } from "@/components/desk/MarkdownView";
 import { PaneFrame } from "@/components/desk/BiblePane";
 import { cn } from "@/lib/utils";
@@ -118,6 +129,16 @@ function CommentaryView({ id }: { id: string }) {
   const [chapter, setChapter] = useState(passage.chapter);
   const [verse, setVerse] = useState(passage.verse ?? 0);
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
+  const books = useMemo(() => (doc ? commentaryBooks(doc) : []), [doc]);
+  const results = useMemo(() => (doc ? searchCommentary(doc, deferredQuery) : []), [doc, deferredQuery]);
+
+  useEffect(() => {
+    const hit = scriptureHit(results, deferredQuery);
+    if (hit) choose(hit);
+    // choose closes over the latest passage; re-running on every passage change would fight the picker.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deferredQuery, results]);
 
   useEffect(() => {
     if (!studySync) return;
@@ -125,15 +146,6 @@ function CommentaryView({ id }: { id: string }) {
     setChapter(passage.chapter);
     setVerse(passage.verse ?? 0);
   }, [studySync, passage.bookId, passage.chapter, passage.verse]);
-
-  const options = useMemo(() => (doc ? commentaryOptions(doc) : []), [doc]);
-  const exact = `${bookId}:${chapter}:${verse}`;
-  const chapterId = `${bookId}:${chapter}:0`;
-  const selected = options.some((item) => item.id === exact)
-    ? exact
-    : options.some((item) => item.id === chapterId)
-      ? chapterId
-      : options.find((item) => item.id.startsWith(`${bookId}:`))?.id ?? options[0]?.id ?? "";
 
   useEffect(() => {
     if (verse <= 0) return;
@@ -163,7 +175,16 @@ function CommentaryView({ id }: { id: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ContentsBar label="Commentary contents" value={selected} options={options} query={query} onQuery={setQuery} onChange={choose} />
+      <PlacePicker
+        label="Commentary"
+        books={books}
+        value={`${bookId}:${chapter}:${verse}`}
+        onChange={choose}
+        query={query}
+        onQuery={setQuery}
+        results={results}
+        placeholder="Search this commentary, or a passage such as John 1:11"
+      />
       <article className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {chapter === 0 && book ? (
           <>
@@ -205,7 +226,10 @@ function LexiconView({ id }: { id: string }) {
   const [entryId, setEntryId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const verseKey = passage.verse ? `${passage.bookId}.${passage.chapter}.${passage.verse}` : "";
-  const verseWords = studySync ? [...(greek?.verses[verseKey] ?? []), ...(hebrew?.verses[verseKey] ?? [])] : [];
+  const verseWords = useMemo(
+    () => (studySync ? [...(greek?.verses[verseKey] ?? []), ...(hebrew?.verses[verseKey] ?? [])] : []),
+    [studySync, greek, hebrew, verseKey],
+  );
 
   useEffect(() => {
     if (!doc || !lookup) return;
@@ -214,48 +238,61 @@ function LexiconView({ id }: { id: string }) {
   }, [doc, lookup]);
 
   const entry = doc?.entries.find((item) => item.id === entryId) ?? null;
-  const options = useMemo(() => {
+  const matches = useMemo(() => {
     if (!doc) return [];
     const needle = query.trim().toLowerCase();
     const verseOptions = uniqueStrongs(verseWords.map((word) => word.s)).map((strong) => ({
       id: normStrong(strong) || strong,
       label: strong,
-      group: "This verse",
     }));
-    const pool = needle
-      ? doc.entries.filter((item) => `${item.id} ${item.lemma} ${item.translit} ${item.gloss} ${item.def}`.toLowerCase().includes(needle))
-      : doc.entries;
-    const listed = pool.slice(0, needle ? 200 : 60).map((item) => ({
-      id: item.id,
-      label: `${item.id} · ${item.translit || item.lemma || item.gloss}`,
-      group: needle ? "Matches" : "Lexicon",
-    }));
-    const merged = [...verseOptions, ...listed];
-    if (entry && !merged.some((item) => item.id === entry.id)) {
-      merged.unshift({ id: entry.id, label: `${entry.id} · ${entry.translit || entry.lemma || entry.gloss}`, group: "Open" });
-    }
-    return merged;
-  }, [doc, query, verseWords, entry]);
+    if (!needle) return verseOptions;
+    const found = doc.entries
+      .filter((item) => `${item.id} ${item.lemma} ${item.translit} ${item.gloss} ${item.def}`.toLowerCase().includes(needle))
+      .slice(0, 40)
+      .map((item) => ({ id: item.id, label: `${item.id} · ${item.translit || item.lemma || item.gloss}` }));
+    return found.length ? found : verseOptions;
+  }, [doc, query, verseWords]);
+
+  useEffect(() => {
+    const needle = query.trim();
+    if (!needle || !matches.length) return;
+    setEntryId(matches[0]?.id ?? null);
+  }, [query, matches]);
 
   if (!doc) return <p className="p-4 text-muted">Opening the lexicon…</p>;
-  const showing = entry ?? doc.entries.find((item) => item.id === options[0]?.id);
+  const showing = entry ?? doc.entries.find((item) => item.id === matches[0]?.id);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ContentsBar
-        label="Lexicon contents"
-        value={showing?.id ?? ""}
-        options={options}
-        query={query}
-        onQuery={setQuery}
-        placeholder="Search Strong’s, a lemma, or a gloss"
-        onChange={setEntryId}
-      />
+      <div className="border-b border-border px-3 py-2">
+        <input
+          className="field w-full"
+          placeholder="Search Strong’s, a lemma, or a gloss"
+          aria-label="Search the lexicon"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        {query.trim() ? (
+          <ul className="mt-2 max-h-40 overflow-y-auto">
+            {matches.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className={cn("w-full rounded-md px-2 py-1.5 text-left hover:bg-surface-2", showing?.id === item.id && "bg-surface-2")}
+                  onClick={() => setEntryId(item.id)}
+                >
+                  {item.label}
+                </button>
+              </li>
+            ))}
+            {!matches.length ? <li className="px-2 py-2 text-sm text-muted">No entries match.</li> : null}
+          </ul>
+        ) : (
+          <p className="mt-2 text-xs text-muted">Search to reach {doc.entries.length.toLocaleString()} entries.</p>
+        )}
+      </div>
       <article className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {showing ? <LexiconArticle entry={showing} /> : <p className="text-muted">Search to open an entry.</p>}
-        {!query && doc.entries.length > 60 ? (
-          <p className="mt-4 text-xs text-muted">Search to reach the rest of {doc.entries.length.toLocaleString()} entries.</p>
-        ) : null}
       </article>
     </div>
   );
@@ -295,8 +332,10 @@ function InterlinearView({ id }: { id: string }) {
   const [picked, setPicked] = useState(`${passage.bookId}.${passage.chapter}.${passage.verse ?? 1}`);
   const [strong, setStrong] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const activeKey = studySync && passage.verse ? `${passage.bookId}.${passage.chapter}.${passage.verse}` : picked;
-  const options = useMemo(() => interlinearOptions(doc, activeKey), [doc, activeKey]);
+  const books = useMemo(() => (doc ? interlinearBooks(doc) : []), [doc]);
+  const results = useMemo(() => (doc ? searchInterlinear(doc, deferredQuery) : []), [doc, deferredQuery]);
   const words = doc?.verses[activeKey] ?? [];
   const hit = useMemo(() => {
     if (!lookupAt) return -1;
@@ -311,9 +350,16 @@ function InterlinearView({ id }: { id: string }) {
     document.getElementById(`il-word-${id}-${hit}`)?.scrollIntoView({ block: "center" });
   }, [hit, activeKey, id]);
 
+  useEffect(() => {
+    if (!parseScriptureRef(deferredQuery.trim()) || !results[0]) return;
+    choose(results[0].id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deferredQuery, results]);
+
   function choose(key: string) {
-    setPicked(key);
-    const ref = parseStoredRef(key);
+    const resolved = doc?.verses[key] ? key : resolvePickerId(books, key);
+    setPicked(resolved);
+    const ref = parseStoredRef(resolved);
     if (studySync && ref?.verse) {
       goTo({ version: passage.version, bookId: ref.bookId, chapter: ref.chapter, verse: ref.verse }, { record: true });
     }
@@ -322,7 +368,16 @@ function InterlinearView({ id }: { id: string }) {
   if (!doc) return <p className="p-4 text-muted">Opening the interlinear…</p>;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ContentsBar label="Interlinear contents" value={activeKey} options={options} query={query} onQuery={setQuery} onChange={choose} />
+      <PlacePicker
+        label="Interlinear"
+        books={books}
+        value={activeKey}
+        onChange={choose}
+        query={query}
+        onQuery={setQuery}
+        results={results}
+        placeholder="Search a gloss, or a passage such as John 1:1"
+      />
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         <p className="text-sm text-muted">{doc.note}</p>
         {words.length ? (
@@ -382,40 +437,33 @@ function XrefView() {
       ? `${passage.bookId}.${passage.chapter}.${passage.verse}`
       : "";
   const refs = key && doc ? (doc.map[key] ?? []) : [];
-  const options = refs.flatMap((item) => {
-    const ref = parseStoredRef(item);
-    if (!ref) return [];
-    return [{ id: item, label: formatRef(ref, "short"), group: key ? formatStored(key) : "Cross-references" }];
-  });
   if (!doc) return <p className="p-4 text-muted">Opening cross-references…</p>;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ContentsBar
-        label="Cross-references"
-        value=""
-        options={options}
-        query={query}
-        onQuery={setQuery}
-        filter={false}
-        placeholder="Look up a verse, such as John 3:16"
-        onChange={(next) => {
-          const ref = parseStoredRef(next);
-          if (ref) openScripture(ref);
-        }}
-      />
+      <div className="border-b border-border px-3 py-2">
+        <input
+          className="field w-full"
+          placeholder="Look up a verse, such as John 3:16"
+          aria-label="Look up cross-references"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        {query.trim() && !parsed ? <p className="mt-2 text-sm text-muted">Enter a passage such as John 3:16.</p> : null}
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         <p className="font-serif text-xl">{key ? formatStored(key) : "Choose a verse"}</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          {options.map((item) => (
-            <button key={item.id} type="button" className="rounded-full border border-border px-3 py-2" onClick={() => {
-              const ref = parseStoredRef(item.id);
-              if (ref) openScripture(ref);
-            }}>
-              {item.label}
-            </button>
-          ))}
+          {refs.map((item) => {
+            const ref = parseStoredRef(item);
+            if (!ref) return null;
+            return (
+              <button key={item} type="button" className="rounded-full border border-border px-3 py-2" onClick={() => openScripture(ref)}>
+                {formatRef(ref, "short")}
+              </button>
+            );
+          })}
         </div>
-        {key && !options.length ? <p className="mt-3 text-sm text-muted">No cross-reference stored for this verse.</p> : null}
+        {key && !refs.length ? <p className="mt-3 text-sm text-muted">No cross-reference stored for this verse.</p> : null}
         {!key ? <p className="mt-3 text-sm text-muted">Open a verse in the Bible, or search for one.</p> : null}
         <p className="mt-4 text-xs text-muted">{doc.attribution}</p>
       </div>
@@ -427,22 +475,27 @@ function DocumentView({ id }: { id: string }) {
   const doc = useResource<SermonsDoc>(id);
   const [selected, setSelected] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const options = useMemo(() => (doc ? documentOptions(doc) : []), [doc]);
-  const current = options.find((item) => item.id === selected) ?? options[0];
+  const deferredQuery = useDeferredValue(query);
+  const built = useMemo(() => (doc ? documentBooks(doc) : { books: [], bodies: new Map<string, string>() }), [doc]);
+  const results = useMemo(() => searchDocuments(built.bodies, built.books, deferredQuery), [built, deferredQuery]);
+  const currentId = selected && built.bodies.has(selected) ? selected : (built.books[0]?.chapters[0]?.verses[0]?.id ?? built.books[0]?.chapters[0]?.id ?? "");
+  const currentBody = built.bodies.get(currentId) ?? "";
   if (!doc) return <p className="p-4 text-muted">Opening the text…</p>;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ContentsBar
-        label="Document contents"
-        value={current?.id ?? ""}
-        options={options}
+      <PlacePicker
+        label="Document"
+        books={built.books}
+        value={currentId}
+        onChange={setSelected}
         query={query}
         onQuery={setQuery}
-        onChange={setSelected}
+        results={results}
+        placeholder="Search this text"
       />
       <article className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        {current ? (
-          <MarkdownView source={current.body.startsWith("#") ? current.body : `# ${current.group ?? current.label}\n\n${current.body}`} />
+        {currentBody ? (
+          <MarkdownView source={currentBody.startsWith("#") ? currentBody : currentBody} />
         ) : (
           <p className="text-muted">Nothing matches.</p>
         )}
@@ -451,143 +504,140 @@ function DocumentView({ id }: { id: string }) {
   );
 }
 
-type TocOption = { id: string; label: string; group?: string };
 
-function ContentsBar({
+type PickerPlace = { bookId: string; chapterId: string; verseId: string };
+
+function scriptureHit(results: SearchHit[], query: string): string | null {
+  const ref = parseScriptureRef(query.trim());
+  if (!ref?.chapter) return null;
+  const verseId = `${ref.bookId}:${ref.chapter}:${ref.verse ?? 0}`;
+  if (results.some((hit) => hit.id === verseId)) return verseId;
+  const chapterId = `${ref.bookId}:${ref.chapter}:0`;
+  return results.some((hit) => hit.id === chapterId) ? chapterId : null;
+}
+
+function PlacePicker({
   label,
+  books,
   value,
-  options,
   onChange,
   query,
   onQuery,
-  filter = true,
-  placeholder = "Search",
+  results,
+  placeholder,
 }: {
   label: string;
+  books: PickerBook[];
   value: string;
-  options: TocOption[];
   onChange: (id: string) => void;
   query: string;
   onQuery: (query: string) => void;
-  filter?: boolean;
-  placeholder?: string;
+  results: SearchHit[];
+  placeholder: string;
 }) {
   const [open, setOpen] = useState(false);
-  const shown = useMemo(() => {
-    const needle = filter ? query.trim().toLowerCase() : "";
-    const pool = needle
-      ? options.filter((item) => `${item.group ?? ""} ${item.label}`.toLowerCase().includes(needle))
-      : options;
-    if (value && !pool.some((item) => item.id === value)) {
-      const current = options.find((item) => item.id === value);
-      if (current) return [current, ...pool];
-    }
-    return pool;
-  }, [options, query, value, filter]);
-  const groups = useMemo(() => {
-    const out: { name: string; items: TocOption[] }[] = [];
-    for (const item of shown) {
-      const name = item.group ?? "";
-      const last = out[out.length - 1];
-      if (last && last.name === name) last.items.push(item);
-      else out.push({ name, items: [item] });
-    }
-    return out;
-  }, [shown]);
+  const located = useMemo(() => locatePlace(books, value), [books, value]);
+  const book = books.find((item) => item.id === located.bookId) ?? null;
+  const chapter = book?.chapters.find((item) => item.id === located.chapterId) ?? null;
+
+  if (!books.length) return <p className="border-b border-border px-3 py-2 text-sm text-muted">Nothing in this resource yet.</p>;
 
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-      <label className="sr-only" htmlFor={`toc-${label}`}>{label}</label>
-      <select
-        id={`toc-${label}`}
-        className="field min-w-0 flex-1"
-        value={shown.some((item) => item.id === value) ? value : ""}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {!shown.length || !shown.some((item) => item.id === value) ? (
-          <option value="">{shown.length ? "Jump to…" : "Nothing in this list"}</option>
+    <div className="border-b border-border px-3 py-2">
+      <div className="flex items-center gap-2">
+        <select
+          className="field w-0 min-w-0 flex-1"
+          aria-label={`${label} book or document`}
+          value={book?.id ?? ""}
+          onChange={(event) => {
+            const next = books.find((item) => item.id === event.target.value);
+            const first = next?.chapters[0];
+            if (first) onChange(first.id);
+          }}
+        >
+          {!book ? <option value="">Choose</option> : null}
+          {books.map((item) => (
+            <option key={item.id} value={item.id}>{item.label}</option>
+          ))}
+        </select>
+        <select
+          className="field w-0 min-w-0 flex-1"
+          aria-label={`${label} chapter or section`}
+          value={chapter?.id ?? ""}
+          disabled={!book}
+          onChange={(event) => onChange(event.target.value)}
+        >
+          {!chapter ? <option value="">Choose</option> : null}
+          {book?.chapters.map((item) => (
+            <option key={item.id} value={item.id}>{item.label}</option>
+          ))}
+        </select>
+        {chapter && chapter.verses.length ? (
+          <select
+            className="field w-20 shrink-0"
+            aria-label={`${label} verse`}
+            value={located.verseId || chapter.id}
+            onChange={(event) => onChange(event.target.value)}
+          >
+            <option value={chapter.id}>All</option>
+            {chapter.verses.map((item) => (
+              <option key={item.id} value={item.id}>{item.label}</option>
+            ))}
+          </select>
         ) : null}
-        {groups.map((group, groupIndex) =>
-          group.name ? (
-            <optgroup key={`${group.name}-${groupIndex}`} label={group.name}>
-              {group.items.map((item, index) => (
-                <option key={`${item.id}-${index}`} value={item.id}>{item.label}</option>
-              ))}
-            </optgroup>
-          ) : (
-            group.items.map((item, index) => (
-              <option key={`${item.id}-${index}`} value={item.id}>{item.label}</option>
-            ))
-          ),
-        )}
-      </select>
-      <button
-        type="button"
-        className={cn("icon-btn", open && "icon-btn-on")}
-        aria-label={open ? "Hide search" : "Search"}
-        aria-pressed={open}
-        onClick={() => {
-          setOpen((current) => !current);
-          if (open) onQuery("");
-        }}
-      >
-        <Search className="size-4" />
-      </button>
+        <button
+          type="button"
+          className={cn("icon-btn shrink-0", open && "icon-btn-on")}
+          aria-label={open ? "Hide search" : "Search"}
+          aria-pressed={open}
+          onClick={() => {
+            setOpen((current) => !current);
+            if (open) onQuery("");
+          }}
+        >
+          <Search className="size-4" />
+        </button>
+      </div>
       {open ? (
-        <input
-          className="field min-w-0 flex-1"
-          placeholder={placeholder}
-          aria-label={placeholder}
-          value={query}
-          onChange={(event) => onQuery(event.target.value)}
-        />
+        <div className="mt-2">
+          <input
+            className="field w-full"
+            placeholder={placeholder}
+            aria-label={placeholder}
+            value={query}
+            onChange={(event) => onQuery(event.target.value)}
+            autoFocus
+          />
+          {query.trim().length >= 2 ? (
+            <ul className="mt-2 max-h-48 overflow-y-auto">
+              {results.map((hit) => (
+                <li key={hit.id}>
+                  <button type="button" className="w-full rounded-md px-2 py-2 text-left hover:bg-surface-2" onClick={() => onChange(hit.id)}>
+                    <span className="block font-medium">{hit.label}</span>
+                    {hit.detail ? <span className="block truncate text-sm text-muted">{hit.detail}</span> : null}
+                  </button>
+                </li>
+              ))}
+              {!results.length ? <li className="px-2 py-2 text-sm text-muted">No matches.</li> : null}
+            </ul>
+          ) : (
+            <p className="mt-2 text-xs text-muted">Type at least two letters, or a passage such as John 1:11.</p>
+          )}
+        </div>
       ) : null}
     </div>
   );
 }
 
-const BOOK_ORDER = new Map(BOOKS.map((book, index) => [book.id, index]));
-
-function commentaryOptions(doc: CommentaryDoc): TocOption[] {
-  const options: TocOption[] = [];
-  for (const book of doc.books) {
-    const name = bookById(book.id)?.name ?? book.id;
-    if (book.intro.trim()) options.push({ id: `${book.id}:0:0`, label: `${name} · introduction`, group: name });
+function locatePlace(books: PickerBook[], value: string): PickerPlace {
+  for (const book of books) {
     for (const chapter of book.chapters) {
-      options.push({ id: `${book.id}:${chapter.n}:0`, label: `${name} ${chapter.n}`, group: name });
-      for (const verse of chapter.verses) {
-        options.push({
-          id: `${book.id}:${chapter.n}:${verse.v}`,
-          label: formatRef({ bookId: book.id, chapter: chapter.n, verse: verse.v }, "short"),
-          group: name,
-        });
-      }
+      if (chapter.id === value) return { bookId: book.id, chapterId: chapter.id, verseId: "" };
+      const verse = chapter.verses.find((item) => item.id === value);
+      if (verse) return { bookId: book.id, chapterId: chapter.id, verseId: verse.id };
     }
   }
-  return options;
-}
-
-function interlinearOptions(doc: InterlinearDoc | null, activeKey: string): TocOption[] {
-  if (!doc) return [];
-  const keys = Object.keys(doc.verses);
-  keys.sort((a, b) => compareVerseKey(a, b));
-  const options = keys.map((key) => ({
-    id: key,
-    label: formatStored(key),
-    group: bookById(key.split(".")[0] ?? "")?.name ?? "Passage",
-  }));
-  if (activeKey && !options.some((item) => item.id === activeKey)) {
-    options.unshift({ id: activeKey, label: formatStored(activeKey), group: "Passage" });
-  }
-  return options;
-}
-
-function compareVerseKey(a: string, b: string): number {
-  const [ab, ac, av] = a.split(".");
-  const [bb, bc, bv] = b.split(".");
-  return (BOOK_ORDER.get(ab ?? "") ?? 999) - (BOOK_ORDER.get(bb ?? "") ?? 999)
-    || Number(ac) - Number(bc)
-    || Number(av) - Number(bv);
+  return { bookId: "", chapterId: "", verseId: "" };
 }
 
 function matchWord(words: { w: string; t: string; g: string }[], raw: string, occurrence: number): number {
@@ -599,42 +649,4 @@ function matchWord(words: { w: string; t: string; g: string }[], raw: string, oc
     if (parts.some((part) => wordKey(part) === key)) hits.push(index);
   });
   return hits[occurrence] ?? hits[0] ?? -1;
-}
-
-function documentOptions(doc: SermonsDoc): (TocOption & { body: string })[] {
-  const options: (TocOption & { body: string })[] = [];
-  for (const item of doc.items) {
-    const slices = splitDocument(item.body, item.title);
-    slices.forEach((slice, index) => {
-      options.push({
-        id: `${item.id}::${index}`,
-        label: slice.label,
-        group: item.title,
-        body: slice.body,
-      });
-    });
-  }
-  return options;
-}
-
-function splitDocument(body: string, title: string): { label: string; body: string }[] {
-  const lines = body.split("\n");
-  const chunks: { label: string; lines: string[] }[] = [];
-  let current: { label: string; lines: string[] } | null = null;
-  for (const line of lines) {
-    const heading = /^(#{2,3})\s+(.*)$/.exec(line);
-    if (heading) {
-      current = { label: heading[2].replace(/\s+/g, " ").trim(), lines: [line] };
-      chunks.push(current);
-    } else if (!current) {
-      current = { label: title, lines: [line] };
-      chunks.push(current);
-    } else {
-      current.lines.push(line);
-    }
-  }
-  const slices = chunks
-    .map((chunk) => ({ label: chunk.label, body: chunk.lines.join("\n").trim() }))
-    .filter((chunk) => chunk.body);
-  return slices.length ? slices : [{ label: title, body }];
 }

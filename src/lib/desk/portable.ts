@@ -4,25 +4,34 @@ import type { Note, NoteKind } from "@/lib/storage/idb";
 
 const KINDS = new Set<NoteKind>(["quick", "sermon", "commentary"]);
 
+function passageLabel(note: Note): string {
+  if (!note.anchorBookId) return "";
+  const book = bookById(note.anchorBookId);
+  if (!note.anchorChapter) return `${book?.name ?? note.anchorBookId} introduction`;
+  return formatRef({
+    bookId: note.anchorBookId,
+    chapter: note.anchorChapter,
+    verse: note.anchorVerse ?? undefined,
+  });
+}
+
 export function notesToMarkdown(notes: Note[]): string {
   return notes
     .map((note) => {
-      const anchor =
-        note.anchorBookId && note.anchorChapter
-          ? formatRef({
-              bookId: note.anchorBookId,
-              chapter: note.anchorChapter,
-              verse: note.anchorVerse ?? undefined,
-            })
-          : "";
+      const anchor = passageLabel(note);
       const lines = [`# ${note.title}`, "", `Kind: ${note.kind}`, anchor ? `Passage: ${anchor}` : "", ""];
       if (note.kind === "commentary") {
-        if (!note.sections.length) lines.push("_No sections yet._", "");
+        if (note.body.trim()) lines.push(note.body, "");
+        if (!note.sections.length && !note.body.trim()) lines.push("_No sections yet._", "");
         for (const section of note.sections) {
           const book = bookById(section.bookId);
-          const label = section.verse
-            ? `${book?.name ?? section.bookId} ${section.chapter}:${section.verse}`
-            : `${book?.name ?? section.bookId} ${section.chapter}`;
+          const name = book?.name ?? section.bookId;
+          const label =
+            section.chapter === 0
+              ? `${name} · introduction`
+              : section.verse
+                ? `${name} ${section.chapter}:${section.verse}`
+                : `${name} ${section.chapter}`;
           lines.push(`## ${label}`, "", section.body || "_Empty section._", "");
         }
       } else {

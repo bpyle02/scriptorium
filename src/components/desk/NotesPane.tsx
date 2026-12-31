@@ -19,7 +19,7 @@ export function NotesPane() {
   const notes = useDesk((state) => state.notes);
   const activeNoteId = useDesk((state) => state.activeNoteId);
   const setActiveNote = useDesk((state) => state.setActiveNote);
-  const createNote = useDesk((state) => state.createNote);
+  const ensureNote = useDesk((state) => state.ensureNote);
   const notesSync = useDesk((state) => state.notesSync);
   const setNotesSync = useDesk((state) => state.setNotesSync);
   const saveState = useDesk((state) => state.saveState);
@@ -69,7 +69,7 @@ export function NotesPane() {
     >
       <div className="flex min-h-0 flex-1 flex-col">
         {composing && active ? (
-          <NoteEditor note={active} onBack={() => setComposing(false)} />
+          <NoteEditor key={active.id} note={active} onBack={() => setComposing(false)} />
         ) : (
         <aside className="min-h-0 flex-1 overflow-y-auto">
           <div className="flex flex-wrap gap-1 p-2">
@@ -92,7 +92,8 @@ export function NotesPane() {
                 onClick={() => {
                   setFilter(kind.id);
                   setQuery("");
-                  void createNote(kind.id);
+                  setComposing(true);
+                  ensureNote(kind.id, passage.verse ? "verse" : "chapter");
                 }}
               >
                 <Plus className="size-4" />
@@ -112,6 +113,8 @@ export function NotesPane() {
             >
               <span className="block truncate font-medium">{note.title}</span>
               <span className="text-xs text-muted">
+                {placeLabel(note)}
+                {placeLabel(note) ? " · " : ""}
                 {labelKind(note.kind)} · {format(note.updatedAt, "MMM d")}
               </span>
             </button>
@@ -132,6 +135,16 @@ function score(note: Note, bookId: string, chapter: number): number {
   if (note.anchorBookId === bookId && note.anchorChapter === chapter) return 2;
   if (note.anchorBookId === bookId) return 1;
   return 0;
+}
+
+function placeLabel(note: Note): string {
+  if (!note.anchorBookId) return "";
+  const book = bookById(note.anchorBookId);
+  if (!note.anchorChapter) return `${book?.name ?? note.anchorBookId} introduction`;
+  return formatRef(
+    { bookId: note.anchorBookId, chapter: note.anchorChapter, verse: note.anchorVerse ?? undefined },
+    "short",
+  );
 }
 
 function labelKind(kind: NoteKind): string {
@@ -184,8 +197,9 @@ function NoteEditor({ note, onBack }: { note: Note; onBack: () => void }) {
           Following {formatRef({ bookId: passage.bookId, chapter: passage.chapter, verse: passage.verse }, "short")}
         </p>
       ) : null}
+      <ScopeBar note={note} />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {note.kind === "commentary" ? (
+        {note.kind === "commentary" && note.sections.length ? (
           <CommentaryEditor note={note} onChange={update} reading={editorMode === "read"} />
         ) : editorMode === "read" ? (
           <MarkdownView className="px-4 py-3" source={note.body || "_Nothing written yet._"} />
@@ -193,6 +207,34 @@ function NoteEditor({ note, onBack }: { note: Note; onBack: () => void }) {
           <MarkdownEditor value={note.body} onChange={(body) => update({ body })} />
         )}
       </div>
+    </div>
+  );
+}
+
+function ScopeBar({ note }: { note: Note }) {
+  const passage = useDesk((state) => state.passage);
+  const ensureNote = useDesk((state) => state.ensureNote);
+  const book = bookById(passage.bookId);
+  const name = book?.short ?? passage.bookId;
+  const hereBook = note.anchorBookId === passage.bookId && !note.anchorChapter && note.anchorVerse == null;
+  const hereChapter = note.anchorBookId === passage.bookId && note.anchorChapter === passage.chapter && note.anchorVerse == null;
+  const hereVerse = note.anchorBookId === passage.bookId && note.anchorChapter === passage.chapter && note.anchorVerse === passage.verse;
+
+  return (
+    <div className="flex flex-wrap gap-1 border-b border-border px-3 py-2">
+      {note.kind === "commentary" ? (
+        <button type="button" className={cn("btn-ghost", hereBook && "btn-on")} onClick={() => ensureNote("commentary", "book")}>
+          {name} introduction
+        </button>
+      ) : null}
+      <button type="button" className={cn("btn-ghost", hereChapter && "btn-on")} onClick={() => ensureNote(note.kind, "chapter")}>
+        {name} {passage.chapter}
+      </button>
+      {passage.verse ? (
+        <button type="button" className={cn("btn-ghost", hereVerse && "btn-on")} onClick={() => ensureNote(note.kind, "verse")}>
+          {formatRef({ bookId: passage.bookId, chapter: passage.chapter, verse: passage.verse }, "short")}
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -216,16 +258,25 @@ function CommentaryEditor({
     const chapterLevel = note.sections.find((section) => section.bookId === passage.bookId && section.chapter === passage.chapter && section.verse === null);
     const next = exact ?? chapterLevel;
     if (next) setSectionId(next.id);
-  }, [notesSync, passage.bookId, passage.chapter, passage.verse, note.sections]);
+    // Follow the passage only. Section edits must not pull the editor back to the synced verse.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notesSync, passage.bookId, passage.chapter, passage.verse]);
 
   const section = note.sections.find((item) => item.id === sectionId) ?? null;
   const focusVerse = notesSync ? (passage.verse ?? null) : null;
 
-  function addSection(verse: number | null) {
+  function openSection(chapter: number, verse: number | null) {
+    const existing = note.sections.find(
+      (item) => item.bookId === passage.bookId && item.chapter === chapter && (item.verse ?? null) === verse,
+    );
+    if (existing) {
+      setSectionId(existing.id);
+      return;
+    }
     const created: CommentarySection = {
       id: uid(),
       bookId: passage.bookId,
-      chapter: passage.chapter,
+      chapter,
       verse,
       body: "",
     };
@@ -240,7 +291,7 @@ function CommentaryEditor({
 
   const groups = new Map<string, CommentarySection[]>();
   for (const item of note.sections) {
-    const key = `${item.bookId}.${item.chapter}`;
+    const key = item.chapter === 0 ? `${item.bookId}.intro` : `${item.bookId}.${item.chapter}`;
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
 
@@ -256,16 +307,18 @@ function CommentaryEditor({
         >
           {!section ? <option value="">Choose a section</option> : null}
           {[...groups.entries()].map(([key, items]) => {
+            const intro = key.endsWith(".intro");
             const [book, chapter] = key.split(".");
-            const name = `${bookById(book ?? "")?.short ?? book} ${chapter}`;
+            const name = bookById(book ?? "")?.short ?? book;
+            const group = intro ? `${name} · introduction` : `${name} ${chapter}`;
             return (
-              <optgroup key={key} label={name}>
+              <optgroup key={key} label={group}>
                 {items
                   .slice()
                   .sort((a, b) => (a.verse ?? 0) - (b.verse ?? 0))
                   .map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.verse ? `${name}:${item.verse}` : `${name} · chapter`}
+                      {sectionLabel(item)}
                     </option>
                   ))}
               </optgroup>
@@ -273,41 +326,56 @@ function CommentaryEditor({
           })}
         </select>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn-ghost" onClick={() => addSection(focusVerse)}>
+          <button type="button" className="btn-ghost" onClick={() => openSection(0, null)}>
             <Plus className="size-4" />
-            {focusVerse ? `Write on ${formatRef({ bookId: passage.bookId, chapter: passage.chapter, verse: focusVerse }, "short")}` : "Add chapter section"}
+            Book introduction
           </button>
-          <button type="button" className="btn-ghost" onClick={() => addSection(null)}>
-            Add chapter overview
+          <button type="button" className="btn-ghost" onClick={() => openSection(passage.chapter, null)}>
+            <Plus className="size-4" />
+            {bookById(passage.bookId)?.short} {passage.chapter}
           </button>
+          {focusVerse ? (
+            <button type="button" className="btn-ghost" onClick={() => openSection(passage.chapter, focusVerse)}>
+              <Plus className="size-4" />
+              {formatRef({ bookId: passage.bookId, chapter: passage.chapter, verse: focusVerse }, "short")}
+            </button>
+          ) : null}
         </div>
       </div>
       <div className="min-h-0 flex-1">
         {!section ? (
           <div className="p-4 text-muted">
             <p>No section for this passage yet.</p>
-            <p className="mt-2 text-sm">Commentary notes stay split by book, chapter, and verse. Add a section and it is saved on this device.</p>
+            <p className="mt-2 text-sm">Each book introduction, chapter, and verse keeps a single commentary section. Opening one that already exists returns to it.</p>
           </div>
         ) : reading ? (
           <div className="px-4 py-3">
-            <p className="font-serif text-xl">
-              {bookById(section.bookId)?.name} {section.chapter}
-              {section.verse ? `:${section.verse}` : ""}
-            </p>
+            <p className="font-serif text-xl">{sectionHeading(section)}</p>
             <MarkdownView source={section.body || "_Nothing written yet._"} />
           </div>
         ) : (
           <>
-            <p className="px-3 pt-3 text-sm text-muted">
-              {bookById(section.bookId)?.name} {section.chapter}
-              {section.verse ? `:${section.verse}` : " · chapter"}
-            </p>
+            <p className="px-3 pt-3 text-sm text-muted">{sectionHeading(section)}</p>
             <MarkdownEditor value={section.body} onChange={updateSection} />
           </>
         )}
       </div>
     </div>
   );
+}
+
+function sectionLabel(section: CommentarySection): string {
+  const name = bookById(section.bookId)?.short ?? section.bookId;
+  if (section.chapter === 0) return `${name} · introduction`;
+  if (section.verse) return `${name} ${section.chapter}:${section.verse}`;
+  return `${name} ${section.chapter} · chapter`;
+}
+
+function sectionHeading(section: CommentarySection): string {
+  const name = bookById(section.bookId)?.name ?? section.bookId;
+  if (section.chapter === 0) return `${name} · introduction`;
+  if (section.verse) return `${name} ${section.chapter}:${section.verse}`;
+  return `${name} ${section.chapter} · chapter`;
 }
 
 function MarkdownEditor({ value, onChange }: { value: string; onChange: (value: string) => void }) {
