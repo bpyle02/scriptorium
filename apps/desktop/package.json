@@ -3,6 +3,8 @@
   "private": true,
   "version": "1.0.0",
   "description": "Scriptorium for Windows and Linux. The desk runs on this computer and can sync to a Scriptorium server.",
+  "author": "Brandon Pyle",
+  "homepage": "https://github.com/bpyle02/scriptorium",
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
