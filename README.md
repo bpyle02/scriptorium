@@ -34,6 +34,8 @@ Open port 8080 on that computer. In the app, set the server address to `http://<
 
 Download a built installer from the [latest release](https://github.com/bpyle02/scriptorium/releases/latest). You do not need to compile anything.
 
+GitHub Actions builds these files. To publish a new set after a change, open Actions, choose **Release**, and run the workflow. Pushing a `v*` tag does the same.
+
 | Device | File |
 | --- | --- |
 | Windows | `Scriptorium-win-x64.exe` |

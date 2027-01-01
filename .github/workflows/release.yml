@@ -8,72 +8,137 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+  CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
 jobs:
-  desktop:
-    name: ${{ matrix.label }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            label: Linux deb
-            args: --linux deb
-            name: linux
-            upload: apps/desktop/dist/*.deb
-          - os: windows-latest
-            label: Windows exe
-            args: --win nsis
-            name: windows
-            upload: apps/desktop/dist/*.exe
+  shell:
+    name: Desk files
+    # A tag created by the publish job is pushed by github-actions[bot].
+    # Building that tag again would publish another release forever.
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm run export:shell
-      - run: npm install
-        working-directory: apps/desktop
-      - run: npx electron-builder ${{ matrix.args }} --publish never
-        working-directory: apps/desktop
+      - name: npm 11
+        run: npm install -g npm@11.21.1
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Build
+        run: npm run build
+      - name: Package the desk
+        run: npm run export:shell
+      - name: Desk files exist
+        run: test -s apps/shell/www/index.html
       - uses: actions/upload-artifact@v4
         with:
-          name: desktop-${{ matrix.name }}
-          path: ${{ matrix.upload }}
+          name: shell-www
+          path: apps/shell/www
+          if-no-files-found: error
+
+  desktop:
+    name: Windows and Linux
+    needs: shell
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: shell-www
+          path: apps/shell/www
+      - name: Desk files exist
+        run: test -s apps/shell/www/index.html
+      - name: Desktop tooling
+        working-directory: apps/desktop
+        run: npm install --no-audit --no-fund
+      - name: Installers
+        working-directory: apps/desktop
+        run: npx electron-builder --win nsis --linux deb --publish never -c.extraMetadata.version=1.0.${{ github.run_number }}
+      - name: Name the installers
+        working-directory: apps/desktop
+        run: |
+          ls -lh dist
+          exe=$(find dist -name '*.exe' -printf '%s %p\n' | sort -nr | head -1 | cut -d' ' -f2-)
+          deb=$(find dist -name '*.deb' -printf '%s %p\n' | sort -nr | head -1 | cut -d' ' -f2-)
+          test -n "$exe"
+          test -n "$deb"
+          cp "$exe" "$GITHUB_WORKSPACE/Scriptorium-win-x64.exe"
+          cp "$deb" "$GITHUB_WORKSPACE/Scriptorium-linux-x64.deb"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop
+          path: |
+            Scriptorium-win-x64.exe
+            Scriptorium-linux-x64.deb
           if-no-files-found: error
 
   android:
     name: Android apk
+    needs: shell
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
-      - name: Android SDK
+      - uses: actions/download-artifact@v4
+        with:
+          name: shell-www
+          path: apps/shell/www
+      - name: Signing key
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - run: npm ci
-      - run: npm run build
-      - run: npm run export:shell
+          mkdir -p "$HOME/.android"
+          base64 -d .github/signing/debug.keystore.b64 > "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android
       - name: Android project
         working-directory: apps/mobile
         run: |
-          npm install
+          npm install --no-audit --no-fund
           npx cap add android
           npx cap sync android
+      - name: Version and cleartext
+        working-directory: apps/mobile/android
+        run: |
+          python3 - << 'PY'
+          from pathlib import Path
+          path = Path("app/build.gradle")
+          text = path.read_text()
+          updated = text.replace("versionCode 1", "versionCode ${{ github.run_number }}", 1)
+          updated = updated.replace('versionName "1.0"', 'versionName "1.0.${{ github.run_number }}"', 1)
+          if updated == text:
+              raise SystemExit("Could not set the Android version in app/build.gradle")
+          path.write_text(updated)
+          manifest = Path("app/src/main/AndroidManifest.xml")
+          xml = manifest.read_text()
+          if "usesCleartextTraffic" not in xml:
+              xml = xml.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
+              manifest.write_text(xml)
+          PY
       - name: APK
         working-directory: apps/mobile/android
         run: |
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$sdk/licenses"
+          printf '%s\n' "24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$sdk/licenses/android-sdk-license"
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/Scriptorium-android.apk"
@@ -94,21 +159,25 @@ jobs:
       - name: Collect installers
         run: |
           mkdir -p release
-          find dist -type f \( -name '*.deb' -o -name '*.exe' -o -name '*.apk' \) -exec cp {} release/ \;
+          find dist -type f \( -name '*.deb' -o -name '*.exe' -o -name '*.apk' \) -exec cp -v {} release/ \;
           ls -lh release
-      - uses: softprops/action-gh-release@v2
+          test -f release/Scriptorium-win-x64.exe
+          test -f release/Scriptorium-linux-x64.deb
+          test -f release/Scriptorium-android.apk
+      - name: Publish
+        uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Scriptorium v1.0.${{ github.run_number }}
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && format('v1.0.{0}', github.run_number) || github.ref_name }}
+          name: Scriptorium ${{ github.event_name == 'workflow_dispatch' && format('v1.0.{0}', github.run_number) || github.ref_name }}
           make_latest: true
           files: release/*
           body: |
-            Installers for the Scriptorium desk. Each one keeps a library on that device. In Settings, enter your server address to sync downloads and notes.
+            Installers for the Scriptorium desk. Nothing here needs to be compiled.
 
-            - **Windows:** `Scriptorium-win-x64.exe`
-            - **Linux:** `Scriptorium-linux-x64.deb` (`sudo apt install ./Scriptorium-linux-x64.deb`)
-            - **Android:** `Scriptorium-android.apk` (allow installs from your browser or files app)
+            - **Windows:** download `Scriptorium-win-x64.exe` and run it.
+            - **Linux:** download `Scriptorium-linux-x64.deb`, then `sudo apt install ./Scriptorium-linux-x64.deb`.
+            - **Android phone or tablet:** download `Scriptorium-android.apk` and open it. Allow install from your browser or files app if asked.
 
-            Mac, iPhone, and iPad are not in this release.
+            Each copy keeps its library on that device. In Settings, enter your server address to sync downloads and notes. Mac, iPhone, and iPad are not in this release.
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

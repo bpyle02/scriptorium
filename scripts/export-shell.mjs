@@ -17,7 +17,7 @@ const child = spawn(
 );
 
 try {
-  const deadline = Date.now() + 40000;
+  const deadline = Date.now() + 120000;
   let html = "";
   while (Date.now() < deadline) {
     try {
