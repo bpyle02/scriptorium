@@ -46,7 +46,7 @@ Mac, iPhone, and iPad are not built yet.
 
 A device that is not connected keeps its library on itself. Connecting uploads that library and downloads anything the server already has. Later edits sync both ways. The newest edit wins.
 
-On Linux, install the package with `sudo apt install ./Scriptorium-linux-x64.deb`. On Android, open the APK and allow install from your browser or files app if asked.
+On Linux, install the package with `sudo apt install ./Scriptorium-linux-x64.deb`. On Android, open the APK and allow install from your browser or files app if asked. The Android app keeps its page clear of the status bar and the gesture bar. In Settings, **Check for updates** looks for a newer copy and **Update** installs it. Your library stays on the device.
 ## Library
 
 The library offers public-domain and openly licensed texts. A reader downloads the ones they want. Connected devices then share those files through the server. Nothing in the library is committed to this repository except the catalog.

@@ -120,6 +120,7 @@ jobs:
           npm install --no-audit --no-fund
           npx cap add android
           npx cap sync android
+          node scripts/patch-android.mjs
       - name: Version and cleartext
         working-directory: apps/mobile/android
         run: |
@@ -181,7 +182,7 @@ jobs:
 
             - **Windows:** download `Scriptorium-win-x64.exe` and run it.
             - **Linux:** download `Scriptorium-linux-x64.deb`, then `sudo apt install ./Scriptorium-linux-x64.deb`.
-            - **Android phone or tablet:** download `Scriptorium-android.apk` and open it. Allow install from your browser or files app if asked.
+            - **Android phone or tablet:** download `Scriptorium-android.apk` and open it. Allow install from your browser or files app if asked. Later copies can be installed from Settings.
 
             Each copy keeps its library on that device. In Settings, enter your server address to sync downloads and notes. Mac, iPhone, and iPad are not in this release.
         env:

@@ -125,6 +125,16 @@ export const CATALOG: CatalogItem[] = [
   locked("niv", "New International Version", "Widely used modern English. Redistribution needs a license from Biblica.", "Copyright Biblica", "Biblica", "permissions@biblica.com", "https://www.biblica.com/permissions/"),
   locked("nasb", "New American Standard Bible", "A formal modern translation. The Lockman Foundation handles permissions.", "Copyright Lockman Foundation", "The Lockman Foundation", "permissions@lockman.org", "https://www.lockman.org/permission-to-quote/"),
   locked("nlt", "New Living Translation", "A thought-for-thought translation published by Tyndale House.", "Copyright Tyndale House", "Tyndale House", "permissions@tyndale.com", "https://www.tyndale.com/permissions"),
+  locked(
+    "kingcomments",
+    "KingComments",
+    "Ger de Koning’s commentary on all 66 books, in English. The text is copyrighted and is not included. Dutch and German editions are on the same site.",
+    "© Ger de Koning. All rights reserved.",
+    "Ger de Koning",
+    "feedback@kingcomments.com",
+    "https://www.kingcomments.com/en",
+    "commentary",
+  ),
 ];
 
 function spoken(id: string): string {
@@ -155,8 +165,17 @@ function pack(id: string, title: string, blurb: string, sizeLabel: string, recom
   return { id, kind: "standard", title, blurb, sizeLabel, license: "Public domain", source: "https://github.com/NonlinearFruit/Creeds.json", remote: true, language: "English", recommended, syncable: false };
 }
 
-function locked(id: string, title: string, blurb: string, license: string, publisher: string, email: string, url: string): CatalogItem {
-  return { id, kind: "bible", title, blurb, sizeLabel: "Permission", license, source: "Not bundled", language: "English", syncable: false, permission: { publisher, email, url } };
+function locked(
+  id: string,
+  title: string,
+  blurb: string,
+  license: string,
+  publisher: string,
+  email: string,
+  url: string,
+  kind: ResourceKind = "bible",
+): CatalogItem {
+  return { id, kind, title, blurb, sizeLabel: "Permission", license, source: url, language: "English", syncable: false, permission: { publisher, email, url } };
 }
 
 export function catalogItem(id: string): CatalogItem | undefined {
@@ -172,13 +191,15 @@ export function permissionMailto(item: CatalogItem): string {
   if (!permission) return "";
   const subject = `Permission request: ${item.title} in the Scriptorium study app`;
   const body = [
-    `Hello ${permission.publisher} permissions team,`,
+    item.kind === "bible" ? `Hello ${permission.publisher} permissions team,` : `Hello ${permission.publisher},`,
     "",
     `I am writing to request permission to include the ${item.title} in Scriptorium, a local-first Bible study application.`,
     "",
     "Scriptorium is for deep reading and for writing sermons, commentaries, and notes. Scripture the reader installs is stored on their own device. I would like to offer the text as an optional offline download.",
     "",
-    "Please let me know whether a license is available, what it costs, and how the translation should be attributed. I am glad to follow your quotation and distribution terms.",
+    item.kind === "bible"
+      ? "Please let me know whether a license is available, what it costs, and how the translation should be attributed. I am glad to follow your quotation and distribution terms."
+      : "Please let me know whether I may store this work on the reader’s device for offline study, what conditions apply, and how you and the work should be attributed. I will not include the text until you say I may.",
     "",
     `Official permissions page: ${permission.url}`,
     "",

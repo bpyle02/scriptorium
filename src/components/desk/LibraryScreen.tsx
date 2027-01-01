@@ -44,9 +44,12 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
   }, [free, filter, installed, needle, language]);
 
   const visibleLocked = useMemo(() => {
-    if (filter !== "all" && filter !== "permission") return [];
-    if (language !== "all" && language !== "English") return [];
-    return locked.filter((item) => matches(item, needle));
+    if (filter === "installed") return [];
+    return locked.filter((item) => {
+      if (filter !== "all" && filter !== "permission" && item.kind !== filter) return false;
+      if (language !== "all" && item.language !== language) return false;
+      return matches(item, needle);
+    });
   }, [locked, filter, needle, language]);
 
   async function install(item: CatalogItem) {
@@ -71,7 +74,8 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
   }
 
   return (
-    <div className={cn(variant === "page" && "min-h-dvh overflow-y-auto bg-bg text-fg")}>
+    <div className={cn(variant === "page" && "safe-pad flex h-dvh flex-col overflow-hidden bg-bg text-fg")}>
+      <div className={cn(variant === "page" && "min-h-0 flex-1 overflow-y-auto")}>
       <div className={cn("mx-auto grid max-w-6xl gap-8", variant === "page" ? "px-5 py-8 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:py-12" : "")}>
         <div>
           <p className="kicker">On this device</p>
@@ -166,7 +170,7 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
               <ul className="mt-3 space-y-3">
                 {visibleLocked.map((item) => (
                   <li key={item.id} className="rounded-lg border border-border bg-surface p-4">
-                    <p className="kicker">{item.language} · {item.permission?.publisher}</p>
+                    <p className="kicker">{item.language} · {kindLabel(item.kind)} · {item.permission?.publisher}</p>
                     <h3 className="font-serif text-xl">{item.title}</h3>
                     <p className="mt-1 text-sm text-muted">{item.blurb}</p>
                     <div className="mt-3 flex flex-wrap gap-2">
@@ -186,6 +190,7 @@ export function LibraryScreen({ variant }: { variant: "page" | "dialog" }) {
             </>
           ) : null}
         </div>
+      </div>
       </div>
     </div>
   );

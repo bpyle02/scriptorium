@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
+import { androidUpdate, installAndroidUpdate, isAndroidApp } from "@/lib/android/native";
 import { downloadText, notesFromJson, notesToMarkdown } from "@/lib/desk/portable";
 import { useDesk, type Scale, type ThemeName } from "@/lib/desk/store";
 import { probe, readLink } from "@/lib/sync/client";
@@ -60,7 +61,13 @@ export function SettingsDialog() {
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-overlay" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[85dvh] w-[min(100%-1.5rem,40rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-border bg-surface p-5 text-fg shadow-xl">
+        <Dialog.Content
+          className="fixed left-1/2 z-50 w-[min(100%-1.5rem,40rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-border bg-surface p-5 text-fg shadow-xl"
+          style={{
+            top: "calc(50% + (var(--safe-top, 0px) - var(--safe-bottom, 0px)) / 2)",
+            maxHeight: "calc(100dvh - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 1.5rem)",
+          }}
+        >
           <div className="flex items-start justify-between gap-3">
             <div>
               <Dialog.Title className="font-serif text-2xl">Settings</Dialog.Title>
@@ -193,6 +200,8 @@ export function SettingsDialog() {
             </div>
           </section>
 
+          <AndroidUpdate />
+
           <section className="mt-5 text-sm text-muted">
             <h2 className="font-serif text-lg text-fg">About</h2>
             <p className="mt-2">
@@ -205,6 +214,85 @@ export function SettingsDialog() {
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+function AndroidUpdate() {
+  const [show, setShow] = useState(false);
+  const [status, setStatus] = useState<"checking" | "ready" | "downloading" | "installing" | "error">("checking");
+  const [current, setCurrent] = useState("");
+  const [latest, setLatest] = useState("");
+  const [url, setUrl] = useState("");
+  const [newer, setNewer] = useState(false);
+  const [percent, setPercent] = useState(0);
+  const [message, setMessage] = useState("");
+
+  const refresh = useCallback(async () => {
+    setStatus("checking");
+    setMessage("");
+    try {
+      const result = await androidUpdate();
+      setCurrent(result.current);
+      setLatest(result.latest);
+      setUrl(result.url);
+      setNewer(result.newer);
+      setStatus("ready");
+    } catch (error) {
+      setStatus("error");
+      setMessage(error instanceof Error ? error.message : "Could not look for an update.");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isAndroidApp()) return;
+    setShow(true);
+    void refresh();
+  }, [refresh]);
+
+  if (!show) return null;
+
+  async function update() {
+    setStatus("downloading");
+    setPercent(0);
+    setMessage("");
+    try {
+      await installAndroidUpdate(url, setPercent);
+      setStatus("installing");
+      setMessage("Android is asking you to install the new copy. Your library stays on this device.");
+    } catch (error) {
+      const text = error instanceof Error ? error.message : "";
+      if (text === "permission") {
+        setStatus("ready");
+        setMessage("Android needs permission to install updates. Allow Scriptorium, then tap Update again.");
+        return;
+      }
+      setStatus("error");
+      setMessage(text || "The update could not be installed.");
+    }
+  }
+
+  return (
+    <section className="mt-5">
+      <h2 className="font-serif text-lg">App update</h2>
+      <p className="text-sm text-muted">
+        {current ? `This copy is ${current}.` : "Checking this copy."} Updates come from the public Scriptorium releases. Notes and downloads stay on this device.
+      </p>
+      {status === "checking" ? <p className="mt-2 text-sm">Looking for an update…</p> : null}
+      {status === "ready" && newer ? <p className="mt-2 text-sm">A newer copy is available ({latest}).</p> : null}
+      {status === "ready" && !newer && current ? <p className="mt-2 text-sm">This is the latest copy.</p> : null}
+      {status === "downloading" ? <p className="mt-2 text-sm">{percent > 0 ? `Downloading… ${percent}%` : "Downloading…"}</p> : null}
+      {message ? <p className="mt-2 text-sm">{message}</p> : null}
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" className="btn-ghost" onClick={() => void refresh()} disabled={status === "checking" || status === "downloading"}>
+          Check for updates
+        </button>
+        {newer ? (
+          <button type="button" className="btn-primary" onClick={() => void update()} disabled={status === "downloading" || !url}>
+            Update
+          </button>
+        ) : null}
+      </div>
+    </section>
   );
 }
 

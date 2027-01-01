@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { BookOpen, Library, NotebookPen, Settings } from "lucide-react";
 import { Group, Panel, Separator } from "react-resizable-panels";
+import { syncAndroidBars, watchAndroidInsets } from "@/lib/android/native";
 import { bookById } from "@/lib/bible/canon";
 import { formatRef } from "@/lib/bible/refs";
 import { isBibleItem } from "@/lib/library/catalog";
@@ -15,16 +16,32 @@ import { cn } from "@/lib/utils";
 export function DeskApp() {
   const booted = useDesk((state) => state.booted);
   const boot = useDesk((state) => state.boot);
+  const theme = useDesk((state) => state.theme);
   useEffect(() => {
     void boot();
   }, [boot]);
+  useEffect(() => {
+    let disposed = false;
+    let remove = () => {};
+    void watchAndroidInsets().then((dispose) => {
+      if (disposed) dispose();
+      else remove = dispose;
+    });
+    return () => {
+      disposed = true;
+      remove();
+    };
+  }, []);
+  useEffect(() => {
+    void syncAndroidBars(theme);
+  }, [theme]);
   if (!booted) return <Splash />;
   return <Desk />;
 }
 
 function Splash() {
   return (
-    <main className="grid min-h-dvh place-items-center bg-bg px-6 text-fg">
+    <main className="safe-pad grid min-h-dvh place-items-center bg-bg px-6 text-fg">
       <div className="text-center">
         <p className="kicker">Scripture · Study · Notes</p>
         <h1 className="font-serif text-4xl">Scriptorium</h1>
@@ -58,7 +75,7 @@ function Desk() {
   }
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-bg text-fg">
+    <div className="safe-pad flex h-dvh flex-col overflow-hidden bg-bg text-fg">
       <TopBar />
       <div className="min-h-0 flex-1">
         {wide ? (
