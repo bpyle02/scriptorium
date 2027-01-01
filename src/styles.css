@@ -282,3 +282,84 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+.nfm-callout {
+  display: flex;
+  gap: 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.6rem;
+  padding: 0.75rem 0.9rem;
+  background: var(--color-surface-2);
+}
+
+.nfm-callout p,
+.nfm blockquote > p,
+.nfm li > p {
+  margin: 0.2rem 0;
+}
+
+.nfm-toggle {
+  border: 1px solid var(--color-border);
+  border-radius: 0.6rem;
+  padding: 0.4rem 0.75rem;
+}
+
+.nfm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.nfm-table th,
+.nfm-table td {
+  border: 1px solid var(--color-border);
+  padding: 0.35rem 0.55rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.nfm-table th {
+  background: var(--color-surface-2);
+}
+
+.nfm-math {
+  font-family: var(--font-serif);
+  font-style: italic;
+}
+
+.nfm-mention,
+.nfm-date {
+  border-radius: 0.35rem;
+  background: var(--color-surface-2);
+  padding: 0.05rem 0.35rem;
+}
+
+.nfm-columns {
+  display: grid;
+  gap: 0.75rem;
+}
+
+@media (min-width: 720px) {
+  .nfm-columns {
+    grid-template-columns: var(--nfm-cols, repeat(auto-fit, minmax(0, 1fr)));
+  }
+}
+
+.nfm-fg-gray { color: #6e645a; }
+.nfm-fg-brown { color: #7a5340; }
+.nfm-fg-orange { color: #b8612a; }
+.nfm-fg-yellow { color: #8d6a16; }
+.nfm-fg-green { color: #3d6b45; }
+.nfm-fg-blue { color: #2f5f78; }
+.nfm-fg-purple { color: #68457a; }
+.nfm-fg-pink { color: #a14d6a; }
+.nfm-fg-red { color: #8d3a36; }
+.nfm-bg-gray { background: color-mix(in oklab, #6e645a 18%, var(--color-surface)); border-radius: 0.3rem; }
+.nfm-bg-brown { background: color-mix(in oklab, #7a5340 18%, var(--color-surface)); border-radius: 0.3rem; }
+.nfm-bg-orange { background: color-mix(in oklab, #b8612a 18%, var(--color-surface)); border-radius: 0.3rem; }
+.nfm-bg-yellow { background: color-mix(in oklab, #e4c56a 35%, var(--color-surface)); border-radius: 0.3rem; }
+.nfm-bg-green { background: color-mix(in oklab, #3d6b45 18%, var(--color-surface)); border-radius: 0.3rem; }
+.nfm-bg-blue { background: color-mix(in oklab, #2f5f78 18%, var(--color-surface)); border-radius: 0.3rem; }
+.nfm-bg-purple { background: color-mix(in oklab, #68457a 18%, var(--color-surface)); border-radius: 0.3rem; }
+.nfm-bg-pink { background: color-mix(in oklab, #a14d6a 18%, var(--color-surface)); border-radius: 0.3rem; }
+.nfm-bg-red { background: color-mix(in oklab, #8d3a36 18%, var(--color-surface)); border-radius: 0.3rem; }

@@ -402,8 +402,13 @@ function MarkdownEditor({ value, onChange }: { value: string; onChange: (value: 
         <button type="button" className="btn-ghost" onClick={() => wrap("## ", "")}>Heading</button>
         <button type="button" className="btn-ghost" onClick={() => wrap("**")}>Bold</button>
         <button type="button" className="btn-ghost" onClick={() => wrap("*")}>Italic</button>
+        <button type="button" className="btn-ghost" onClick={() => wrap("<u>", "</u>")}>Underline</button>
+        <button type="button" className="btn-ghost" onClick={() => wrap("~~")}>Strike</button>
         <button type="button" className="btn-ghost" onClick={() => wrap("\n- ", "")}>List</button>
+        <button type="button" className="btn-ghost" onClick={() => wrap("\n- [ ] ", "")}>To-do</button>
         <button type="button" className="btn-ghost" onClick={() => wrap("\n> ", "")}>Quote</button>
+        <button type="button" className="btn-ghost" onClick={() => wrap("\n<callout icon=\"💡\">\n", "\n</callout>\n")}>Callout</button>
+        <button type="button" className="btn-ghost" onClick={() => wrap("\n<toggle heading=\"h3\">\n", "\n</toggle>\n")}>Toggle</button>
         <button type="button" className="btn-ghost" onClick={insertPassage}>Insert passage</button>
       </div>
       <textarea
@@ -412,7 +417,7 @@ function MarkdownEditor({ value, onChange }: { value: string; onChange: (value: 
         value={value}
         onChange={(event) => onChange(event.target.value)}
         aria-label="Markdown editor"
-        placeholder="Write in Markdown. Verse references such as John 3:16 become links."
+        placeholder="Write in Notion-flavored Markdown. Verse references such as John 3:16 become links."
       />
     </div>
   );
