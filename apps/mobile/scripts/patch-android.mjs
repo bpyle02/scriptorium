@@ -1,8 +1,9 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const android = join(dirname(fileURLToPath(import.meta.url)), "..", "android");
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const android = join(root, "android");
 const stylesPath = join(android, "app/src/main/res/values/styles.xml");
 const pathsPath = join(android, "app/src/main/res/xml/file_paths.xml");
 
@@ -37,3 +38,22 @@ if (!paths.includes("<cache-path")) {
   writeFileSync(pathsPath, paths);
 }
 console.log("Android system bars and update file path are configured.");
+
+copyBrand();
+
+function copyBrand() {
+  const brand = join(root, "resources", "android", "res");
+  const dest = join(android, "app/src/main/res");
+  copyTree(brand, dest);
+  console.log("Scriptorium icon copied into the Android project.");
+}
+
+function copyTree(src, dest) {
+  mkdirSync(dest, { recursive: true });
+  for (const entry of readdirSync(src, { withFileTypes: true })) {
+    const from = join(src, entry.name);
+    const to = join(dest, entry.name);
+    if (entry.isDirectory()) copyTree(from, to);
+    else cpSync(from, to);
+  }
+}

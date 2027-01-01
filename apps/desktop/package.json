@@ -18,10 +18,11 @@
   "build": {
     "appId": "app.scriptorium.desk",
     "productName": "Scriptorium",
-    "files": ["main.cjs"],
+    "files": ["main.cjs", "build/icon.png"],
+    "icon": "build/icon.png",
     "extraResources": [{ "from": "../shell/www", "to": "www" }],
     "artifactName": "Scriptorium-${os}-${arch}.${ext}",
-    "win": { "target": ["nsis"], "signAndEditExecutable": false },
-    "linux": { "target": ["deb"], "category": "Education", "maintainer": "Brandon Pyle <mail4brando@gmail.com>" }
+    "win": { "target": ["nsis"], "icon": "build/icon.png", "signAndEditExecutable": true },
+    "linux": { "target": ["deb"], "icon": "build/icon.png", "category": "Education", "maintainer": "Brandon Pyle <mail4brando@gmail.com>" }
   }
 }

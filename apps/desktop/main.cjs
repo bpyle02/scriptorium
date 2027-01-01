@@ -58,6 +58,7 @@ app.whenReady().then(async () => {
     height: 840,
     autoHideMenuBar: true,
     title: "Scriptorium",
+    icon: path.join(__dirname, "build", "icon.png"),
   });
   const root = deskDir();
   if (!root) {

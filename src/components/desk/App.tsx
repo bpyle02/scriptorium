@@ -45,6 +45,7 @@ function Splash() {
   return (
     <main className="safe-pad grid min-h-dvh place-items-center bg-bg px-6 text-fg">
       <div className="text-center">
+        <img src="/logo.png" alt="" width="72" height="72" className="mx-auto mb-4 size-16 rounded-2xl" />
         <p className="kicker">Scripture · Study · Notes</p>
         <h1 className="font-serif text-4xl">Scriptorium</h1>
         <p className="mt-2 text-muted">Opening your library…</p>
@@ -155,6 +156,7 @@ function Welcome() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-center gap-8 px-5 py-10">
           <div>
+            <img src="/logo.png" alt="" width="56" height="56" className="mb-4 size-14 rounded-xl" />
             <p className="kicker">Scripture · Study · Notes</p>
             <h1 className="font-serif text-4xl text-balance">How should this device begin?</h1>
             <p className="mt-3 max-w-prose text-muted">
@@ -257,7 +259,7 @@ function TopBar() {
   return (
     <header className="flex flex-wrap items-center gap-3 border-b border-border px-3 py-2">
       <div className="flex items-center gap-2">
-        <BookOpen className="size-5 text-primary" aria-hidden />
+        <img src="/logo.png" alt="" width="32" height="32" className="size-8 rounded-md" />
         <div>
           <p className="font-serif text-lg leading-none">Scriptorium</p>
           <p className="text-xs text-muted">{book ? formatRef({ bookId: passage.bookId, chapter: passage.chapter, verse: passage.verse }, "short") : "Desk"}</p>
