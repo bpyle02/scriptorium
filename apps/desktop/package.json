@@ -7,7 +7,7 @@
   "scripts": {
     "start": "electron .",
     "dist:win": "electron-builder --win nsis",
-    "dist:linux": "electron-builder --linux AppImage"
+    "dist:linux": "electron-builder --linux deb"
   },
   "devDependencies": {
     "electron": "^33.4.11",
@@ -18,7 +18,8 @@
     "productName": "Scriptorium",
     "files": ["main.cjs"],
     "extraResources": [{ "from": "../shell/www", "to": "www" }],
-    "win": { "target": ["nsis"] },
-    "linux": { "target": ["AppImage"] }
+    "artifactName": "Scriptorium-${os}-${arch}.${ext}",
+    "win": { "target": ["nsis"], "signAndEditExecutable": false },
+    "linux": { "target": ["deb"], "category": "Education", "maintainer": "Brandon Pyle <mail4brando@gmail.com>" }
   }
 }

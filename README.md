@@ -32,48 +32,19 @@ Open port 8080 on that computer. In the app, set the server address to `http://<
 
 ## Apps
 
-Windows and Android are the first installable apps. Linux is supported by the same desktop project. Mac, iPhone, and iPad are not built yet.
+Download a built installer from the [latest release](https://github.com/bpyle02/scriptorium/releases/latest). You do not need to compile anything.
 
-A device that is not connected keeps its library in its own storage. Connecting uploads that library and downloads anything the server already has. Later edits sync both ways. The newest edit wins.
+| Device | File |
+| --- | --- |
+| Windows | `Scriptorium-win-x64.exe` |
+| Linux | `Scriptorium-linux-x64.deb` |
+| Android phone or tablet | `Scriptorium-android.apk` |
 
-### Windows
+Mac, iPhone, and iPad are not built yet.
 
-On a Windows computer, from this repository:
+A device that is not connected keeps its library on itself. Connecting uploads that library and downloads anything the server already has. Later edits sync both ways. The newest edit wins.
 
-```bash
-npm install
-npm run build
-cd apps/desktop
-npm install
-npx electron-builder --win nsis
-```
-
-The installer is written to `apps/desktop/dist`.
-
-### Android
-
-The Android project wraps the same desk. After the web app is built:
-
-```bash
-npm run export:shell
-cd apps/mobile
-npm install
-npx cap add android
-npx cap sync android
-```
-
-Open the `android` folder in Android Studio and build the APK. The app allows a home-network `http://` server address.
-
-### Linux
-
-```bash
-npm install
-npm run build
-cd apps/desktop
-npm install
-npx electron-builder --linux AppImage
-```
-
+On Linux, install the package with `sudo apt install ./Scriptorium-linux-x64.deb`. On Android, open the APK and allow install from your browser or files app if asked.
 ## Library
 
 The library offers public-domain and openly licensed texts. A reader downloads the ones they want. Connected devices then share those files through the server. Nothing in the library is committed to this repository except the catalog.

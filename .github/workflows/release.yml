@@ -1,0 +1,114 @@
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  desktop:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            label: Linux deb
+            args: --linux deb
+            name: linux
+            upload: apps/desktop/dist/*.deb
+          - os: windows-latest
+            label: Windows exe
+            args: --win nsis
+            name: windows
+            upload: apps/desktop/dist/*.exe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run export:shell
+      - run: npm install
+        working-directory: apps/desktop
+      - run: npx electron-builder ${{ matrix.args }} --publish never
+        working-directory: apps/desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.name }}
+          path: ${{ matrix.upload }}
+          if-no-files-found: error
+
+  android:
+    name: Android apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - name: Android SDK
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - run: npm ci
+      - run: npm run build
+      - run: npm run export:shell
+      - name: Android project
+        working-directory: apps/mobile
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+      - name: APK
+        working-directory: apps/mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/Scriptorium-android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: Scriptorium-android.apk
+          if-no-files-found: error
+
+  publish:
+    name: GitHub Release
+    needs: [desktop, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Collect installers
+        run: |
+          mkdir -p release
+          find dist -type f \( -name '*.deb' -o -name '*.exe' -o -name '*.apk' \) -exec cp {} release/ \;
+          ls -lh release
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Scriptorium v1.0.${{ github.run_number }}
+          make_latest: true
+          files: release/*
+          body: |
+            Installers for the Scriptorium desk. Each one keeps a library on that device. In Settings, enter your server address to sync downloads and notes.
+
+            - **Windows:** `Scriptorium-win-x64.exe`
+            - **Linux:** `Scriptorium-linux-x64.deb` (`sudo apt install ./Scriptorium-linux-x64.deb`)
+            - **Android:** `Scriptorium-android.apk` (allow installs from your browser or files app)
+
+            Mac, iPhone, and iPad are not in this release.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
