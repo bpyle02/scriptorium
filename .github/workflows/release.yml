@@ -65,6 +65,11 @@ jobs:
       - name: Desktop tooling
         working-directory: apps/desktop
         run: npm install --no-audit --no-fund
+      - name: Wine for the Windows installer
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends wine wine32 wine64
       - name: Installers
         working-directory: apps/desktop
         run: npx electron-builder --win nsis --linux deb --publish never -c.extraMetadata.version=1.0.${{ github.run_number }}
