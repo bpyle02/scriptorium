@@ -55,6 +55,7 @@ export function NotesPane() {
 
   return (
     <PaneFrame
+      pane="notes"
       kicker="Notes"
       title={active?.title ?? "Your writing"}
       tools={

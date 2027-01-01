@@ -1,16 +1,18 @@
 import { useEffect, useState } from "react";
-import { BookOpen, Library, NotebookPen, Settings } from "lucide-react";
+import { BookOpen, Download, Library, NotebookPen, Server, Settings } from "lucide-react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { syncAndroidBars, watchAndroidInsets } from "@/lib/android/native";
 import { bookById } from "@/lib/bible/canon";
 import { formatRef } from "@/lib/bible/refs";
 import { isBibleItem } from "@/lib/library/catalog";
+import { layoutFor, PANE_IDS, PANE_LABEL, type PaneId } from "@/lib/desk/panes";
 import { useDesk, type PhonePane } from "@/lib/desk/store";
 import { BiblePane } from "@/components/desk/BiblePane";
 import { StudyPane } from "@/components/desk/StudyPane";
 import { NotesPane } from "@/components/desk/NotesPane";
 import { LibraryScreen } from "@/components/desk/LibraryScreen";
 import { SettingsDialog } from "@/components/desk/SettingsDialog";
+import { useWideDesk } from "@/components/desk/use-wide-desk";
 import { cn } from "@/lib/utils";
 
 export function DeskApp() {
@@ -52,19 +54,13 @@ function Splash() {
 }
 
 function Desk() {
+  const started = useDesk((state) => state.started);
   const installed = useDesk((state) => state.installed);
   const libraryOpen = useDesk((state) => state.libraryOpen);
-  const setLibraryOpen = useDesk((state) => state.setLibraryOpen);
+  const wide = useWideDesk();
   const hasBible = installed.some((id) => isBibleItem(id));
-  const [wide, setWide] = useState(false);
 
-  useEffect(() => {
-    const media = window.matchMedia("(min-width: 1180px)");
-    const apply = () => setWide(media.matches);
-    apply();
-    media.addEventListener("change", apply);
-    return () => media.removeEventListener("change", apply);
-  }, []);
+  if (!started) return <Welcome />;
 
   if (!hasBible || libraryOpen) {
     return (
@@ -77,28 +73,157 @@ function Desk() {
   return (
     <div className="safe-pad flex h-dvh flex-col overflow-hidden bg-bg text-fg">
       <TopBar />
-      <div className="min-h-0 flex-1">
-        {wide ? (
-          <Group orientation="horizontal" className="h-full">
-            <Panel id="bible" defaultSize="38" minSize="22" className="min-w-0">
-              <BiblePane />
-            </Panel>
-            <Separator className="w-1.5 bg-border" />
-            <Panel id="study" defaultSize="31" minSize="18" className="min-w-0">
-              <StudyPane />
-            </Panel>
-            <Separator className="w-1.5 bg-border" />
-            <Panel id="notes" defaultSize="31" minSize="18" className="min-w-0">
-              <NotesPane />
-            </Panel>
-          </Group>
-        ) : (
-          <StackedDesk />
-        )}
-      </div>
+      <div className="min-h-0 flex-1">{wide ? <MultiDesk /> : <StackedDesk />}</div>
       <PhoneNav />
       <SettingsDialog />
     </div>
+  );
+}
+
+function MultiDesk() {
+  const paneOpen = useDesk((state) => state.paneOpen);
+  const paneLayout = useDesk((state) => state.paneLayout);
+  const setPaneLayout = useDesk((state) => state.setPaneLayout);
+  const visible = PANE_IDS.filter((id) => paneOpen[id]);
+  const shown = visible.length ? visible : (["bible"] as PaneId[]);
+  const layout = layoutFor(shown, paneLayout);
+  return (
+    <Group
+      key={shown.join("-")}
+      id="desk-panes"
+      orientation="horizontal"
+      className="h-full"
+      defaultLayout={layout}
+      onLayoutChanged={(next, meta) => {
+        if (!meta.isUserInteraction) return;
+        setPaneLayout(meta.requestedLayout ?? next);
+      }}
+    >
+      {shown.flatMap((id, index) => {
+        const panel = (
+          <Panel key={id} id={id} minSize={shown.length > 1 ? "16" : "0"} defaultSize={String(layout[id] ?? 100)} className="min-h-0 min-w-0">
+            <div className="h-full min-h-0 min-w-0">{paneBody(id)}</div>
+          </Panel>
+        );
+        return index === 0 ? [panel] : [<Separator key={`${id}-sep`} className="pane-sep" />, panel];
+      })}
+    </Group>
+  );
+}
+
+function paneBody(id: PaneId) {
+  if (id === "study") return <StudyPane />;
+  if (id === "notes") return <NotesPane />;
+  return <BiblePane />;
+}
+
+function Welcome() {
+  const connectServer = useDesk((state) => state.connectServer);
+  const disconnectServer = useDesk((state) => state.disconnectServer);
+  const finishStart = useDesk((state) => state.finishStart);
+  const [server, setServer] = useState(false);
+  const [address, setAddress] = useState("");
+  const [token, setToken] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function connect() {
+    if (!address.trim()) {
+      setError("Enter the server address, including http:// or https://.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await connectServer(address, token);
+      const state = useDesk.getState();
+      if (state.syncState === "error") {
+        setError(state.syncMessage || "Could not connect.");
+        disconnectServer();
+        return;
+      }
+      finishStart("server");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not connect.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="safe-pad flex h-dvh flex-col overflow-hidden bg-bg text-fg">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-center gap-8 px-5 py-10">
+          <div>
+            <p className="kicker">Scripture · Study · Notes</p>
+            <h1 className="font-serif text-4xl text-balance">How should this device begin?</h1>
+            <p className="mt-3 max-w-prose text-muted">
+              Connect to a Scriptorium server you host, or download public-domain Bibles and study resources onto this device. You can change this later in Settings.
+            </p>
+          </div>
+          {server ? (
+            <form
+              className="max-w-lg rounded-lg border border-border bg-surface p-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void connect();
+              }}
+            >
+              <h2 className="font-serif text-2xl">Server address</h2>
+              <label className="mt-3 block text-sm">
+                Address
+                <input
+                  value={address}
+                  onChange={(event) => setAddress(event.target.value)}
+                  placeholder="http://192.168.1.20:8080"
+                  className="field mt-1 w-full"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  autoFocus
+                />
+              </label>
+              <label className="mt-3 block text-sm">
+                Access token
+                <input
+                  value={token}
+                  onChange={(event) => setToken(event.target.value)}
+                  type="password"
+                  placeholder="Only if the server asks for one"
+                  className="field mt-1 w-full"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                />
+              </label>
+              {error ? <p className="mt-3 text-sm text-primary">{error}</p> : null}
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button type="submit" className="btn-primary" disabled={busy}>
+                  <Server className="size-4" />
+                  {busy ? "Connecting…" : "Connect"}
+                </button>
+                <button type="button" className="btn-ghost" disabled={busy} onClick={() => setServer(false)}>
+                  Back
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <button type="button" className="rounded-lg border border-border bg-surface p-4 text-left" onClick={() => setServer(true)}>
+                <Server className="size-5 text-primary" />
+                <h2 className="mt-3 font-serif text-2xl">Use a server</h2>
+                <p className="mt-2 text-sm text-muted">Enter the address. Downloads, highlights, and notes are shared with your other devices.</p>
+              </button>
+              <button type="button" className="rounded-lg border border-border bg-surface p-4 text-left" onClick={() => finishStart("local")}>
+                <Download className="size-5 text-primary" />
+                <h2 className="mt-3 font-serif text-2xl">Download on this device</h2>
+                <p className="mt-2 text-sm text-muted">Save the public-domain library here. Reading works without a connection.</p>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </main>
   );
 }
 
@@ -124,11 +249,13 @@ function TopBar() {
   const passage = useDesk((state) => state.passage);
   const setLibraryOpen = useDesk((state) => state.setLibraryOpen);
   const setSettingsOpen = useDesk((state) => state.setSettingsOpen);
-  const tabletSecondary = useDesk((state) => state.tabletSecondary);
-  const setTabletSecondary = useDesk((state) => state.setTabletSecondary);
+  const paneOpen = useDesk((state) => state.paneOpen);
+  const setPaneOpen = useDesk((state) => state.setPaneOpen);
+  const wide = useWideDesk();
   const book = bookById(passage.bookId);
+  const openCount = PANE_IDS.filter((id) => paneOpen[id]).length;
   return (
-    <header className="flex items-center gap-3 border-b border-border px-3 py-2">
+    <header className="flex flex-wrap items-center gap-3 border-b border-border px-3 py-2">
       <div className="flex items-center gap-2">
         <BookOpen className="size-5 text-primary" aria-hidden />
         <div>
@@ -137,14 +264,25 @@ function TopBar() {
         </div>
       </div>
       <div className="ml-auto flex items-center gap-2">
-        <div className="tablet-switch">
-          <button type="button" className={cn("btn-ghost", tabletSecondary === "study" && "btn-on")} onClick={() => setTabletSecondary("study")}>
-            Study
-          </button>
-          <button type="button" className={cn("btn-ghost", tabletSecondary === "notes" && "btn-on")} onClick={() => setTabletSecondary("notes")}>
-            Notes
-          </button>
-        </div>
+        {wide ? (
+          <div className="pane-switch" role="toolbar" aria-label="Show or hide panes">
+            {PANE_IDS.map((id) => {
+              const on = paneOpen[id];
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className={cn("btn-ghost", on && "btn-on")}
+                  aria-pressed={on}
+                  disabled={on && openCount === 1}
+                  onClick={() => setPaneOpen(id, !on)}
+                >
+                  {PANE_LABEL[id]}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
         <button type="button" className="btn-ghost" onClick={() => setLibraryOpen(true)}>
           <Library className="size-4" />
           <span className="hidden sm:inline">Library</span>

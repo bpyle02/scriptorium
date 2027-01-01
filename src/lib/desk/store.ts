@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { bookById } from "@/lib/bible/canon";
 import { formatRef, type ScriptureRef } from "@/lib/bible/refs";
 import { catalogItem, isBibleItem } from "@/lib/library/catalog";
+import { defaultPaneOpen, nextPaneOpen, normalizePaneOpen, type PaneId } from "@/lib/desk/panes";
 import { acquireResource } from "@/lib/library/acquire";
 import { uid } from "@/lib/utils";
 import {
@@ -60,6 +61,9 @@ type Prefs = {
   activeNoteId: string | null;
   phonePane: PhonePane;
   tabletSecondary: "study" | "notes";
+  paneOpen: Record<PaneId, boolean>;
+  paneLayout: Partial<Record<PaneId, number>>;
+  started: boolean;
   theme: ThemeName;
   scale: Scale;
   editorMode: "edit" | "read";
@@ -80,6 +84,11 @@ function readPrefs(): Partial<Prefs> {
   } catch {
     return {};
   }
+}
+
+function hadSavedDesk(): boolean {
+  if (typeof localStorage === "undefined") return false;
+  return localStorage.getItem(PREFS_KEY) != null;
 }
 
 function writePrefs(prefs: Prefs) {
@@ -158,6 +167,9 @@ export type DeskState = Prefs & {
   setActiveResource: (id: string) => void;
   setPhonePane: (pane: PhonePane) => void;
   setTabletSecondary: (pane: "study" | "notes") => void;
+  setPaneOpen: (id: PaneId, open: boolean) => void;
+  setPaneLayout: (layout: Record<string, number>) => void;
+  finishStart: (choice: "local" | "server") => void;
   setTheme: (theme: ThemeName) => void;
   setScale: (scale: Scale) => void;
   setEditorMode: (mode: "edit" | "read") => void;
@@ -196,6 +208,9 @@ function prefsOf(state: DeskState): Prefs {
     activeNoteId: state.activeNoteId,
     phonePane: state.phonePane,
     tabletSecondary: state.tabletSecondary,
+    paneOpen: state.paneOpen,
+    paneLayout: state.paneLayout,
+    started: state.started,
     theme: state.theme,
     scale: state.scale,
     editorMode: state.editorMode,
@@ -235,6 +250,9 @@ export const useDesk = create<DeskState>((set, get) => ({
   activeNoteId: null,
   phonePane: "bible",
   tabletSecondary: "study",
+  paneOpen: defaultPaneOpen(),
+  paneLayout: {},
+  started: false,
   theme: "parchment",
   scale: "reading",
   editorMode: "edit",
@@ -253,6 +271,8 @@ export const useDesk = create<DeskState>((set, get) => ({
     const annotations: Record<string, Annotation> = {};
     for (const annotation of await getAllAnnotations()) annotations[annotation.id] = annotation;
     const saved = readPrefs();
+    const link = readLink();
+    const started = typeof saved.started === "boolean" ? saved.started : installed.length > 0 || hadSavedDesk() || Boolean(link);
     const bibles = installed.filter((id) => isBibleItem(id));
     let passage = clampPassage(saved.passage ?? defaultPassage());
     if (bibles.length && !bibles.includes(passage.version)) {
@@ -278,6 +298,9 @@ export const useDesk = create<DeskState>((set, get) => ({
       activeNoteId: notes.some((note) => note.id === saved.activeNoteId) ? (saved.activeNoteId ?? null) : null,
       phonePane: saved.phonePane ?? "bible",
       tabletSecondary: saved.tabletSecondary ?? "study",
+      paneOpen: normalizePaneOpen(saved.paneOpen),
+      paneLayout: saved.paneLayout ?? {},
+      started,
       theme: saved.theme ?? "parchment",
       scale: saved.scale ?? "reading",
       editorMode: saved.editorMode ?? "edit",
@@ -285,7 +308,6 @@ export const useDesk = create<DeskState>((set, get) => ({
     };
     set(next as DeskState);
     persist(get());
-    const link = readLink();
     if (link?.mode === "server") {
       set({ serverMode: "server", serverUrl: link.url });
     }
@@ -389,6 +411,27 @@ export const useDesk = create<DeskState>((set, get) => ({
   },
   setTabletSecondary: (tabletSecondary) => {
     set({ tabletSecondary });
+    persist(get());
+  },
+  setPaneOpen: (id, open) => {
+    const paneOpen = nextPaneOpen(get().paneOpen, id, open);
+    if (paneOpen === get().paneOpen) return;
+    set({ paneOpen });
+    persist(get());
+  },
+  setPaneLayout: (layout) => {
+    const paneLayout = { ...get().paneLayout };
+    for (const [id, size] of Object.entries(layout)) {
+      if ((id === "bible" || id === "study" || id === "notes") && typeof size === "number" && Number.isFinite(size) && size > 0) {
+        paneLayout[id] = size;
+      }
+    }
+    set({ paneLayout });
+    persist(get());
+  },
+  finishStart: (choice) => {
+    const hasBible = get().installed.some((id) => isBibleItem(id));
+    set({ started: true, libraryOpen: choice === "local" ? true : !hasBible });
     persist(get());
   },
   setTheme: (theme) => {

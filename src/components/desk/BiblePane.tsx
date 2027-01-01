@@ -18,6 +18,8 @@ import { CATALOG } from "@/lib/library/catalog";
 import { footnoteFor, pericopesFor, type Footnote } from "@/data/apparatus";
 import { annotationId, type HighlightColor } from "@/lib/storage/idb";
 import { loadInstalled, useDesk } from "@/lib/desk/store";
+import { PANE_LABEL, type PaneId } from "@/lib/desk/panes";
+import { useWideDesk } from "@/components/desk/use-wide-desk";
 import { cn } from "@/lib/utils";
 
 const HIGHLIGHTS: { id: HighlightColor; label: string }[] = [
@@ -138,7 +140,7 @@ export function BiblePane() {
 
   if (!bibles.length) {
     return (
-      <PaneFrame kicker="Scripture" title="No Bible on this device">
+      <PaneFrame kicker="Scripture" title="No Bible on this device" pane="bible">
         <div className="grid flex-1 place-items-center px-6 text-center">
           <div className="max-w-sm">
             <p className="text-muted">Download a public-domain translation to start reading. It stays in this browser’s library.</p>
@@ -153,6 +155,7 @@ export function BiblePane() {
 
   return (
     <PaneFrame
+      pane="bible"
       kicker="Scripture"
       title={book ? `${book.name} ${passage.chapter}` : "Bible"}
       tools={
@@ -522,13 +525,20 @@ export function PaneFrame({
   kicker,
   title,
   tools,
+  pane,
   children,
 }: {
   kicker: string;
   title: string;
   tools?: ReactNode;
+  pane?: PaneId;
   children: ReactNode;
 }) {
+  const wide = useWideDesk();
+  const paneOpen = useDesk((state) => state.paneOpen);
+  const setPaneOpen = useDesk((state) => state.setPaneOpen);
+  const openCount = pane ? (["bible", "study", "notes"] as const).filter((id) => paneOpen[id]).length : 0;
+  const canHide = Boolean(pane && wide && openCount > 1);
   return (
     <section className="flex h-full min-h-0 min-w-0 flex-col bg-bg">
       <header className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
@@ -536,7 +546,14 @@ export function PaneFrame({
           <p className="kicker">{kicker}</p>
           <h2 className="truncate font-serif text-lg">{title}</h2>
         </div>
-        <div className="flex shrink-0 items-center gap-1">{tools}</div>
+        <div className="flex shrink-0 items-center gap-1">
+          {tools}
+          {canHide && pane ? (
+            <button type="button" className="btn-ghost" aria-label={`Hide ${PANE_LABEL[pane]}`} onClick={() => setPaneOpen(pane, false)}>
+              Hide
+            </button>
+          ) : null}
+        </div>
       </header>
       {children}
     </section>

@@ -132,7 +132,8 @@ public class ScriptoriumUpdatePlugin extends Plugin {
             ret.put("url", url);
             call.resolve(ret);
         } catch (Exception error) {
-            call.reject("Could not reach the update list.");
+            String detail = error.getMessage();
+            call.reject(detail == null || detail.trim().isEmpty() ? "Could not reach the update list." : detail);
         }
     }
 
@@ -246,15 +247,19 @@ public class ScriptoriumUpdatePlugin extends Plugin {
     }
 
     private HttpURLConnection open(String url) throws Exception {
+        return open(url, false);
+    }
+
+    private HttpURLConnection open(String url, boolean api) throws Exception {
         String current = url;
         for (int hop = 0; hop < 5; hop++) {
-            if (!allowedHost(current)) throw new IllegalStateException("The update file is not on a trusted address.");
+            if (!allowedHost(current, api)) throw new IllegalStateException("The update file is not on a trusted address.");
             HttpURLConnection connection = (HttpURLConnection) new URL(current).openConnection();
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(20000);
             connection.setReadTimeout(180000);
             connection.setRequestProperty("User-Agent", "Scriptorium");
-            connection.setRequestProperty("Accept", "application/octet-stream, application/json");
+            connection.setRequestProperty("Accept", api ? "application/vnd.github+json" : "application/octet-stream");
             int status = connection.getResponseCode();
             if (status >= 300 && status < 400) {
                 String next = connection.getHeaderField("Location");
@@ -273,7 +278,7 @@ public class ScriptoriumUpdatePlugin extends Plugin {
     }
 
     private String readHttps(String url) throws Exception {
-        HttpURLConnection connection = open(url);
+        HttpURLConnection connection = open(url, true);
         try (InputStream input = connection.getInputStream(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192];
             int read;
@@ -286,14 +291,15 @@ public class ScriptoriumUpdatePlugin extends Plugin {
 
     private boolean allowedRelease(String url) {
         if (url == null || !url.startsWith("https://github.com/bpyle02/scriptorium/releases/")) return false;
-        return allowedHost(url);
+        return allowedHost(url, false);
     }
 
-    private boolean allowedHost(String url) {
+    private boolean allowedHost(String url, boolean api) {
         try {
             URL parsed = new URL(url);
             if (!"https".equals(parsed.getProtocol())) return false;
             String host = parsed.getHost();
+            if ("api.github.com".equals(host)) return api;
             return (
                 "github.com".equals(host) ||
                 "objects.githubusercontent.com".equals(host) ||

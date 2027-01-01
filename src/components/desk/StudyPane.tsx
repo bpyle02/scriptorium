@@ -47,6 +47,7 @@ export function StudyPane() {
 
   return (
     <PaneFrame
+      pane="study"
       kicker="Study"
       title={current?.title ?? "Resources"}
       tools={
