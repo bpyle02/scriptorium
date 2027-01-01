@@ -11,8 +11,8 @@ const items = [
   ["android:navigationBarColor", "@android:color/transparent"],
   ["android:windowLightStatusBar", "true"],
   ["android:windowLightNavigationBar", "true"],
-  ["android:navigationBarContrastEnforced", "false"],
-  ["android:statusBarContrastEnforced", "false"],
+  ["android:enforceNavigationBarContrast", "false"],
+  ["android:enforceStatusBarContrast", "false"],
   ["android:windowLayoutInDisplayCutoutMode", "shortEdges"],
 ];
 
@@ -25,7 +25,7 @@ if (!match) throw new Error("Could not find AppTheme.NoActionBar in styles.xml")
 let body = match[2];
 for (const [name, value] of items) {
   if (body.includes(`name="${name}"`)) continue;
-  const ignore = name.endsWith("ContrastEnforced") || name === "android:windowLayoutInDisplayCutoutMode" ? ' tools:ignore="NewApi"' : "";
+  const ignore = name.startsWith("android:enforce") || name === "android:windowLayoutInDisplayCutoutMode" ? ' tools:ignore="NewApi"' : "";
   body += `\n        <item name="${name}"${ignore}>${value}</item>`;
 }
 styles = styles.replace(match[0], `${match[1]}${body}${match[3]}`);
