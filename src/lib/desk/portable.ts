@@ -2,7 +2,7 @@ import { bookById } from "@/lib/bible/canon";
 import { formatRef } from "@/lib/bible/refs";
 import type { Note, NoteKind } from "@/lib/storage/idb";
 
-const KINDS = new Set<NoteKind>(["quick", "sermon", "commentary"]);
+const KINDS = new Set<NoteKind>(["quick", "sermon", "commentary", "study"]);
 
 function passageLabel(note: Note): string {
   if (!note.anchorBookId) return "";
@@ -12,6 +12,7 @@ function passageLabel(note: Note): string {
     bookId: note.anchorBookId,
     chapter: note.anchorChapter,
     verse: note.anchorVerse ?? undefined,
+    verseEnd: note.anchorVerseEnd ?? undefined,
   });
 }
 
@@ -59,6 +60,8 @@ export function notesFromJson(raw: unknown): Note[] {
       anchorBookId: record.anchorBookId,
       anchorChapter: record.anchorChapter,
       anchorVerse: record.anchorVerse,
+      anchorVerseEnd: typeof record.anchorVerseEnd === "number" ? record.anchorVerseEnd : null,
+      templateId: typeof record.templateId === "string" ? record.templateId : null,
       createdAt: typeof record.createdAt === "number" ? record.createdAt : Date.now(),
       updatedAt: typeof record.updatedAt === "number" ? record.updatedAt : Date.now(),
     });

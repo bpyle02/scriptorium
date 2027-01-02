@@ -46,7 +46,7 @@ The first time a device opens, it asks whether to connect to a server or to down
 
 - **Scripture.** Read a translation, move by book and chapter, and open a verse for cross-references.
 - **Study.** Commentaries, lexicons, interlinear texts, and confessions that follow the passage.
-- **Notes.** Quick notes, sermons, and commentaries, written in Markdown. References such as John 3:16 become links. On a wide screen, any pane can be resized or hidden, and at least one stays open.
+- **Notes.** Quick notes, sermons, study guides, and commentaries, written in Markdown. A sermon or study guide starts from an outline you can edit, and can cover a verse, a verse range, or a whole chapter. References such as John 3:16 become links. On a wide screen, any pane can be resized or hidden, and at least one stays open.
 
 <p align="center">
   <img src="docs/images/phone.png" alt="Scriptorium on a phone, with the Scripture pane filling the screen." width="390" />

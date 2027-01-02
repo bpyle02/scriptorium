@@ -205,7 +205,7 @@ export function SettingsDialog() {
           <section className="mt-5 text-sm text-muted">
             <h2 className="font-serif text-lg text-fg">About</h2>
             <p className="mt-2">
-              Scriptorium is a study desk: Scripture, a second pane for commentaries and language tools, and a notes pane for sermons, commentaries, and quick notes. A phone, tablet, computer, or television can use the browser desk. The Windows and Android apps can work entirely on the device, or connect to a Scriptorium server you host so downloads and notes stay in step. Linux is next. Mac and iPhone builds come after that.
+              Scriptorium is a study desk: Scripture, a second pane for commentaries and language tools, and a notes pane for sermons, study guides, commentaries, and quick notes. Sermon and study-guide outlines can be edited or replaced. A phone, tablet, computer, or television can use the browser desk. The Windows and Android apps can work entirely on the device, or connect to a Scriptorium server you host so downloads and notes stay in step. Linux is next. Mac and iPhone builds come after that.
             </p>
             <p className="mt-2">
               King James Version, American Standard Version, and World English Bible are packaged from the thiagobodruk/bible collection. Other public-domain Bibles, including the Berean Standard Bible (public domain since April 30, 2023), commentaries, and the Greek Septuagint are downloaded from the Free Use Bible API when you install them. Greek and Hebrew interlinears and lexicons come from STEP Bible (CC BY 4.0). Creeds and confessions are the public-domain texts in Creeds.json. The SBL Greek New Testament is CC BY 4.0. Copyrighted translations are not included.

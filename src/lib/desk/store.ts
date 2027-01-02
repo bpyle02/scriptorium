@@ -1,8 +1,18 @@
 import { create } from "zustand";
+import { format } from "date-fns";
 import { bookById } from "@/lib/bible/canon";
 import { formatRef, type ScriptureRef } from "@/lib/bible/refs";
 import { catalogItem, isBibleItem } from "@/lib/library/catalog";
 import { defaultPaneOpen, nextPaneOpen, normalizePaneOpen, type PaneId } from "@/lib/desk/panes";
+import {
+  BLANK_TEMPLATE_BODY,
+  builtinTemplates,
+  fillTemplate,
+  mergeTemplates,
+  sameOutline,
+  type NoteTemplate,
+  type TemplateKind,
+} from "@/lib/desk/templates";
 import { acquireResource } from "@/lib/library/acquire";
 import { uid } from "@/lib/utils";
 import {
@@ -147,6 +157,7 @@ export type DeskState = Prefs & {
   memoryOk: boolean;
   installed: string[];
   notes: Note[];
+  templates: NoteTemplate[];
   annotations: Record<string, Annotation>;
   saveState: "saved" | "saving";
   serverMode: "local" | "server";
@@ -179,6 +190,20 @@ export type DeskState = Prefs & {
   setSettingsOpen: (open: boolean) => void;
   setActiveNote: (id: string | null) => void;
   ensureNote: (kind: NoteKind, scope: NoteScope) => void;
+  startOutline: (input: {
+    kind: "sermon" | "study";
+    bookId: string;
+    chapter: number;
+    verse: number | null;
+    verseEnd: number | null;
+    templateId: string | null;
+    forceNew: boolean;
+  }) => "opened" | "created";
+  saveTemplate: (template: NoteTemplate) => Promise<void>;
+  createTemplate: (kind: TemplateKind, name?: string) => Promise<string>;
+  duplicateTemplate: (id: string) => Promise<string | null>;
+  resetTemplate: (id: string) => Promise<void>;
+  removeTemplate: (id: string) => Promise<void>;
   createNote: (kind: NoteKind, seed?: Partial<Note> & { focus?: boolean }) => Promise<void>;
   upsertQuickNote: (body: string, verse?: number) => void;
   focusQuickNote: (body: string, verse?: number) => void;
@@ -232,6 +257,7 @@ export const useDesk = create<DeskState>((set, get) => ({
   memoryOk: true,
   installed: [],
   notes: [],
+  templates: [],
   annotations: {},
   saveState: "saved",
   serverMode: "local",
@@ -268,6 +294,8 @@ export const useDesk = create<DeskState>((set, get) => ({
       body: note.body ?? "",
     }));
     notes.sort((a, b) => b.updatedAt - a.updatedAt);
+    const templates = mergeTemplates(await kvGet<NoteTemplate[]>("noteTemplates"));
+    await kvSet("noteTemplates", templates);
     const annotations: Record<string, Annotation> = {};
     for (const annotation of await getAllAnnotations()) annotations[annotation.id] = annotation;
     const saved = readPrefs();
@@ -289,6 +317,7 @@ export const useDesk = create<DeskState>((set, get) => ({
       memoryOk,
       installed,
       notes,
+      templates,
       annotations,
       passage,
       history: saved.history ?? [],
@@ -513,15 +542,126 @@ export const useDesk = create<DeskState>((set, get) => ({
     const titles: Record<NoteKind, string> = {
       quick: "Quick note",
       sermon: "Sermon",
+      study: "Study guide",
       commentary: "Commentary",
     };
+    const label = formatRef({ bookId, chapter: chapter || passage.chapter, verse: verse ?? undefined }, "short");
+    const ofKind = kind === "sermon" || kind === "study" ? get().templates.filter((item) => item.kind === kind) : [];
+    const chosen = ofKind.find((item) => item.builtinKey) ?? ofKind[0];
+    const body = chosen ? fillTemplate(chosen.body, label, format(new Date(), "MMMM d, yyyy")) : "";
     void get().createNote(kind, {
       title: `${titles[kind]} · ${place}`,
+      body,
+      templateId: chosen?.id ?? null,
       anchorBookId: bookId,
       anchorChapter: chapter,
       anchorVerse: verse,
+      anchorVerseEnd: null,
       focus: true,
     });
+  },
+
+  startOutline: (input) => {
+    const passage = clampPassage({
+      ...get().passage,
+      bookId: input.bookId,
+      chapter: input.chapter,
+      verse: input.verse ?? undefined,
+      verseEnd: input.verse && input.verseEnd && input.verseEnd > input.verse ? input.verseEnd : undefined,
+    });
+    if (!input.forceNew) {
+      const existing = get()
+        .notes.filter((note) => sameOutline(note, input.kind, passage.bookId, passage.chapter, input.verse, input.verseEnd))
+        .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+      if (existing) {
+        set({ activeNoteId: existing.id, phonePane: "notes", tabletSecondary: "notes", editorMode: "edit" });
+        get().goTo(passage);
+        return "opened";
+      }
+    }
+    const templates = get().templates.filter((item) => item.kind === input.kind);
+    const chosen = templates.find((item) => item.id === input.templateId) ?? (templates.length === 1 ? templates[0] : undefined);
+    const place = formatRef(
+      { bookId: passage.bookId, chapter: passage.chapter, verse: input.verse ?? undefined, verseEnd: input.verseEnd ?? undefined },
+      "short",
+    );
+    const longPlace = formatRef({
+      bookId: passage.bookId,
+      chapter: passage.chapter,
+      verse: input.verse ?? undefined,
+      verseEnd: input.verseEnd ?? undefined,
+    });
+    const titles = { sermon: "Sermon", study: "Study guide" } as const;
+    void get().createNote(input.kind, {
+      title: `${titles[input.kind]} · ${place}`,
+      body: chosen ? fillTemplate(chosen.body, longPlace, format(new Date(), "MMMM d, yyyy")) : "",
+      templateId: chosen?.id ?? null,
+      anchorBookId: passage.bookId,
+      anchorChapter: passage.chapter,
+      anchorVerse: input.verse,
+      anchorVerseEnd: input.verseEnd,
+      sections: [],
+      focus: true,
+    });
+    get().goTo(passage);
+    return "created";
+  },
+
+  saveTemplate: async (template) => {
+    const next = mergeTemplates(get().templates.map((item) => (item.id === template.id ? { ...template, updatedAt: Date.now() } : item)));
+    if (!next.some((item) => item.id === template.id)) next.unshift({ ...template, updatedAt: Date.now() });
+    set({ templates: next });
+    await kvSet("noteTemplates", next);
+  },
+
+  createTemplate: async (kind, name) => {
+    const template: NoteTemplate = {
+      id: uid(),
+      kind,
+      name: name?.trim() || (kind === "sermon" ? "New sermon outline" : "New study guide"),
+      body: BLANK_TEMPLATE_BODY,
+      builtinKey: null,
+      updatedAt: Date.now(),
+    };
+    const templates = [template, ...get().templates];
+    set({ templates });
+    await kvSet("noteTemplates", templates);
+    return template.id;
+  },
+
+  duplicateTemplate: async (id) => {
+    const source = get().templates.find((item) => item.id === id);
+    if (!source) return null;
+    const template: NoteTemplate = {
+      ...source,
+      id: uid(),
+      name: `Copy of ${source.name}`,
+      builtinKey: null,
+      updatedAt: Date.now(),
+    };
+    const templates = [template, ...get().templates];
+    set({ templates });
+    await kvSet("noteTemplates", templates);
+    return template.id;
+  },
+
+  resetTemplate: async (id) => {
+    const current = get().templates.find((item) => item.id === id);
+    const builtin = builtinTemplates(Date.now()).find((item) => item.builtinKey && item.builtinKey === current?.builtinKey);
+    if (!current || !builtin) return;
+    const templates = get().templates.map((item) =>
+      item.id === id ? { ...item, name: builtin.name, body: builtin.body, updatedAt: Date.now() } : item,
+    );
+    set({ templates });
+    await kvSet("noteTemplates", templates);
+  },
+
+  removeTemplate: async (id) => {
+    const current = get().templates.find((item) => item.id === id);
+    if (!current || current.builtinKey) return;
+    const templates = get().templates.filter((item) => item.id !== id);
+    set({ templates });
+    await kvSet("noteTemplates", templates);
   },
 
   createNote: async (kind, seed) => {
@@ -531,6 +671,7 @@ export const useDesk = create<DeskState>((set, get) => ({
     const titles: Record<NoteKind, string> = {
       quick: "Quick note",
       sermon: "Untitled sermon",
+      study: "Untitled study guide",
       commentary: "Untitled commentary",
     };
     const note: Note = {
@@ -542,6 +683,8 @@ export const useDesk = create<DeskState>((set, get) => ({
       anchorBookId: seed?.anchorBookId ?? passage.bookId,
       anchorChapter: seed?.anchorChapter ?? passage.chapter,
       anchorVerse: seed?.anchorVerse === undefined ? (passage.verse ?? null) : seed.anchorVerse,
+      anchorVerseEnd: seed?.anchorVerseEnd === undefined ? null : seed.anchorVerseEnd,
+      templateId: seed?.templateId ?? null,
       createdAt: now,
       updatedAt: now,
     };

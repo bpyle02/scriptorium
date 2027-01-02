@@ -1,7 +1,7 @@
 const DB_NAME = "scriptorium";
 const DB_VERSION = 1;
 
-export type NoteKind = "quick" | "sermon" | "commentary";
+export type NoteKind = "quick" | "sermon" | "commentary" | "study";
 
 export type CommentarySection = {
   id: string;
@@ -20,6 +20,9 @@ export type Note = {
   anchorBookId?: string;
   anchorChapter?: number;
   anchorVerse?: number | null;
+  /** Set when the note covers a verse range in the anchor chapter. */
+  anchorVerseEnd?: number | null;
+  templateId?: string | null;
   createdAt: number;
   updatedAt: number;
 };

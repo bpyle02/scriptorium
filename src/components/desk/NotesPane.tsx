@@ -6,12 +6,16 @@ import { formatRef } from "@/lib/bible/refs";
 import { useDesk } from "@/lib/desk/store";
 import type { CommentarySection, Note, NoteKind } from "@/lib/storage/idb";
 import { MarkdownView } from "@/components/desk/MarkdownView";
+import { OutlineDialog } from "@/components/desk/OutlineDialog";
+import { TemplatesDialog } from "@/components/desk/TemplatesDialog";
 import { PaneFrame } from "@/components/desk/BiblePane";
+import { sameOutline, type OutlineScope } from "@/lib/desk/templates";
 import { cn, uid } from "@/lib/utils";
 
 const KINDS: { id: NoteKind; label: string }[] = [
   { id: "quick", label: "Quick note" },
   { id: "sermon", label: "Sermon" },
+  { id: "study", label: "Study guide" },
   { id: "commentary", label: "Commentary" },
 ];
 
@@ -27,6 +31,9 @@ export function NotesPane() {
   const [filter, setFilter] = useState<NoteKind | "all">("all");
   const [query, setQuery] = useState("");
   const [composing, setComposing] = useState(false);
+  const [outlineKind, setOutlineKind] = useState<"sermon" | "study" | null>(null);
+  const [outlineScope, setOutlineScope] = useState<OutlineScope | undefined>(undefined);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const active = notes.find((note) => note.id === activeNoteId) ?? null;
   const sawNote = useRef(false);
 
@@ -60,6 +67,9 @@ export function NotesPane() {
       title={active?.title ?? "Your writing"}
       tools={
         <>
+          <button type="button" className="btn-ghost" onClick={() => setTemplatesOpen(true)}>
+            Templates
+          </button>
           <span className="text-xs text-muted">{saveState === "saving" ? "Saving…" : "Saved on this device"}</span>
           <button type="button" className={cn("btn-ghost", notesSync && "btn-on")} aria-pressed={notesSync} onClick={() => setNotesSync(!notesSync)}>
             {notesSync ? <Link2 className="size-4" /> : <Unlink className="size-4" />}
@@ -70,7 +80,15 @@ export function NotesPane() {
     >
       <div className="flex min-h-0 flex-1 flex-col">
         {composing && active ? (
-          <NoteEditor key={active.id} note={active} onBack={() => setComposing(false)} />
+          <NoteEditor
+            key={active.id}
+            note={active}
+            onBack={() => setComposing(false)}
+            onOutline={(kind, scope) => {
+              setOutlineScope(scope);
+              setOutlineKind(kind);
+            }}
+          />
         ) : (
         <aside className="min-h-0 flex-1 overflow-y-auto">
           <div className="flex flex-wrap gap-1 p-2">
@@ -94,6 +112,11 @@ export function NotesPane() {
                   setFilter(kind.id);
                   setQuery("");
                   setComposing(true);
+                  if (kind.id === "sermon" || kind.id === "study") {
+                    setOutlineScope(passage.verseEnd && passage.verse ? "passage" : passage.verse ? "verse" : "chapter");
+                    setOutlineKind(kind.id);
+                    return;
+                  }
                   ensureNote(kind.id, passage.verse ? "verse" : "chapter");
                 }}
               >
@@ -120,10 +143,12 @@ export function NotesPane() {
               </span>
             </button>
           ))}
-          {!ordered.length ? <p className="px-3 py-4 text-sm text-muted">No notes yet. Start a sermon, a commentary, or a quick note.</p> : null}
+          {!ordered.length ? <p className="px-3 py-4 text-sm text-muted">No notes yet. Start a sermon, a study guide, a commentary, or a quick note.</p> : null}
         </aside>
         )}
       </div>
+      <OutlineDialog kind={outlineKind} initialScope={outlineScope} onClose={() => setOutlineKind(null)} />
+      <TemplatesDialog open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
     </PaneFrame>
   );
 }
@@ -143,7 +168,12 @@ function placeLabel(note: Note): string {
   const book = bookById(note.anchorBookId);
   if (!note.anchorChapter) return `${book?.name ?? note.anchorBookId} introduction`;
   return formatRef(
-    { bookId: note.anchorBookId, chapter: note.anchorChapter, verse: note.anchorVerse ?? undefined },
+    {
+      bookId: note.anchorBookId,
+      chapter: note.anchorChapter,
+      verse: note.anchorVerse ?? undefined,
+      verseEnd: note.anchorVerseEnd ?? undefined,
+    },
     "short",
   );
 }
@@ -152,7 +182,15 @@ function labelKind(kind: NoteKind): string {
   return KINDS.find((item) => item.id === kind)?.label ?? kind;
 }
 
-function NoteEditor({ note, onBack }: { note: Note; onBack: () => void }) {
+function NoteEditor({
+  note,
+  onBack,
+  onOutline,
+}: {
+  note: Note;
+  onBack: () => void;
+  onOutline: (kind: "sermon" | "study", scope: OutlineScope) => void;
+}) {
   const queueNote = useDesk((state) => state.queueNote);
   const removeNote = useDesk((state) => state.removeNote);
   const editorMode = useDesk((state) => state.editorMode);
@@ -198,7 +236,7 @@ function NoteEditor({ note, onBack }: { note: Note; onBack: () => void }) {
           Following {formatRef({ bookId: passage.bookId, chapter: passage.chapter, verse: passage.verse }, "short")}
         </p>
       ) : null}
-      <ScopeBar note={note} />
+      <ScopeBar note={note} onOutline={onOutline} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {note.kind === "commentary" && note.sections.length ? (
           <CommentaryEditor note={note} onChange={update} reading={editorMode === "read"} />
@@ -212,14 +250,41 @@ function NoteEditor({ note, onBack }: { note: Note; onBack: () => void }) {
   );
 }
 
-function ScopeBar({ note }: { note: Note }) {
+function ScopeBar({
+  note,
+  onOutline,
+}: {
+  note: Note;
+  onOutline: (kind: "sermon" | "study", scope: OutlineScope) => void;
+}) {
   const passage = useDesk((state) => state.passage);
+  const notes = useDesk((state) => state.notes);
   const ensureNote = useDesk((state) => state.ensureNote);
+  const setActiveNote = useDesk((state) => state.setActiveNote);
   const book = bookById(passage.bookId);
   const name = book?.short ?? passage.bookId;
   const hereBook = note.anchorBookId === passage.bookId && !note.anchorChapter && note.anchorVerse == null;
   const hereChapter = note.anchorBookId === passage.bookId && note.anchorChapter === passage.chapter && note.anchorVerse == null;
-  const hereVerse = note.anchorBookId === passage.bookId && note.anchorChapter === passage.chapter && note.anchorVerse === passage.verse;
+  const hereVerse =
+    note.anchorBookId === passage.bookId &&
+    note.anchorChapter === passage.chapter &&
+    note.anchorVerse === passage.verse &&
+    !note.anchorVerseEnd;
+  const outlined = note.kind === "sermon" || note.kind === "study";
+
+  function openScope(scope: "chapter" | "verse") {
+    if (!outlined) {
+      ensureNote(note.kind, scope);
+      return;
+    }
+    const verse = scope === "verse" ? (passage.verse ?? null) : null;
+    const existing = notes.find((item) => sameOutline(item, note.kind, passage.bookId, passage.chapter, verse, null));
+    if (existing) {
+      setActiveNote(existing.id);
+      return;
+    }
+    if (note.kind === "sermon" || note.kind === "study") onOutline(note.kind, scope);
+  }
 
   return (
     <div className="flex flex-wrap gap-1 border-b border-border px-3 py-2">
@@ -228,11 +293,11 @@ function ScopeBar({ note }: { note: Note }) {
           {name} introduction
         </button>
       ) : null}
-      <button type="button" className={cn("btn-ghost", hereChapter && "btn-on")} onClick={() => ensureNote(note.kind, "chapter")}>
+      <button type="button" className={cn("btn-ghost", hereChapter && "btn-on")} onClick={() => openScope("chapter")}>
         {name} {passage.chapter}
       </button>
       {passage.verse ? (
-        <button type="button" className={cn("btn-ghost", hereVerse && "btn-on")} onClick={() => ensureNote(note.kind, "verse")}>
+        <button type="button" className={cn("btn-ghost", hereVerse && "btn-on")} onClick={() => openScope("verse")}>
           {formatRef({ bookId: passage.bookId, chapter: passage.chapter, verse: passage.verse }, "short")}
         </button>
       ) : null}
